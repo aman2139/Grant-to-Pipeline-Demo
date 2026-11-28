@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/award_list.pdf
+data/districts.csv
+data/matches.csv
+data/review_queue.csv
+data/enriched.csv
+data/enrichment_log.csv
+data/scored.csv
+data/grantees.csv
