@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 .env
+data/cache/
 data/award_list.pdf
 data/districts.csv
 data/matches.csv

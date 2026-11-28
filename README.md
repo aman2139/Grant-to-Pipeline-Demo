@@ -79,14 +79,70 @@ signal, score and draft outreach, then push to HubSpot/Slack.
 | `push.py` | `data/scored.csv`, `data/partners.csv` | HubSpot companies/tasks, Slack alerts | Routes enrollment>5000 to AE, else to the state's partner |
 | `app.py` | `data/scored.csv` | Streamlit UI | Ranked table + account drawer + manual "Push to HubSpot" |
 
+## LLM provider (`llm.py`)
+
+`llm.py` is a small provider-agnostic wrapper that the rest of the pipeline can
+call instead of hitting an SDK directly. Default provider is **Gemini**
+(`google-genai`), selected via `LLM_PROVIDER` (default `gemini`; the only
+provider implemented so far -- see "Swapping providers" below).
+
+```python
+import llm
+
+text = llm.generate("one-line prompt")                    # LLM_MODEL_FAST by default
+obj = llm.generate_json(prompt, MyPydanticModel)           # validated instance back
+findings = llm.research("some topic")                      # {"text": ..., "sources": [url, ...]}
+obj = llm.research_json(prompt, MyPydanticModel)            # research() then generate_json()
+```
+
+- **Models:** `LLM_MODEL_FAST` (default `gemini-3.5-flash-lite`) for `generate`/`generate_json`;
+  `LLM_MODEL_SMART` (default `gemini-3.8-flash`, "most intelligent Flash model") for `research`.
+  Both are free-tier for plain token generation as of this writing -- verify current
+  model names/pricing at https://ai.google.dev/gemini-api/docs/pricing, they get renamed often.
+- **Search grounding is not free-tier:** Gemini's `google_search` tool (used by `research`)
+  requires a billing-enabled project; the free tier has no grounding access at all. Once
+  billing is on, the first 5,000 search requests/month are free, then $14/1,000. Plain
+  `generate`/`generate_json` calls stay free either way.
+- **Schema + search don't combine:** passing `response_schema` and the `google_search` tool
+  in the same Gemini call is rejected (400 INVALID_ARGUMENT). `research_json()` works around
+  this by calling `research()` then feeding its text + sources into `generate_json()`.
+- **Caching:** every call is cached to `data/cache/<hash>.json`, keyed on
+  `(kind, model, prompt[, schema name])`, so re-running a script costs nothing on a cache hit.
+- **Retry/rate limits:** 429s and 5xxs retry with exponential backoff (`tenacity`); every
+  live call sleeps `LLM_SLEEP_SECONDS` (default 3s) afterward to stay under free-tier limits
+  -- exact per-model RPM/TPM/RPD aren't published statically, check
+  https://aistudio.google.com/rate-limit for your project.
+- **Logging:** every call (hit or miss) appends a row to `data/llm_log.csv`: model, latency,
+  input/output tokens, cache hit.
+
+### Swapping providers
+
+To add Claude (or another provider) later: implement a class with `generate`,
+`generate_json`, and `research` methods matching `GeminiProvider`'s signatures in `llm.py`,
+register it in the `PROVIDERS` dict, and set `LLM_PROVIDER=claude` (plus whatever key that
+provider needs) in `.env`. The caching/retry/logging/rate-limit layer in the module-level
+`generate`/`generate_json`/`research` functions is provider-independent and doesn't change.
+
+### Testing
+
+```bash
+python3 test_llm.py
+```
+
+Runs one `generate`, one `generate_json` (tiny schema), and one `research` call (on "Terre
+Haute Indiana school district safety") and prints the results plus sources.
+
 ## Setup
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # fill in ANTHROPIC_API_KEY, HUBSPOT_PRIVATE_APP_TOKEN, SLACK_WEBHOOK_URL
+cp .env.example .env   # fill in GEMINI_API_KEY, HUBSPOT_TOKEN, SLACK_WEBHOOK_URL
 ```
+
+`match.py` and `enrich.py` currently call the Anthropic SDK directly (not yet routed through
+`llm.py`) and separately need `ANTHROPIC_API_KEY` set in the environment to run.
 
 Run the pipeline in order:
 
