@@ -880,3 +880,44 @@ def start_run(mode: str, top_n: int, replay_speed: float = 1.0) -> Run:
 
 def current_run() -> Run | None:
     return _current
+
+
+# --------------------------------------------------------------------------- headless CLI
+
+def main() -> None:
+    """Run once without the web UI and save a committable recording + HubSpot CSVs.
+
+        python3 demo_engine.py [top_n]
+    """
+    import shutil
+    import sys
+
+    top_n = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+    if not has_api_key():
+        raise SystemExit("ANTHROPIC_API_KEY is not set")
+    run = start_run("live", top_n)
+    i = 0
+    while True:
+        for ev in run.wait_events(i, 5.0):
+            i += 1
+            if ev["type"] == "log":
+                print(f"{ev['t']:7.1f}s  {ev['stage']:<9} {ev['msg']}", flush=True)
+            elif ev["type"] in ("research_done", "research_error", "draft_done", "error"):
+                extra = ev.get("msg") or f"{ev.get('searches', '')} searches ${ev.get('cost_usd', '')}"
+                print(f"{ev['t']:7.1f}s  {ev['type']:<15} {ev.get('id', '')} {extra}", flush=True)
+            elif ev["type"] == "done":
+                print("summary:", json.dumps(ev["summary"]), flush=True)
+        if run.finished and i >= len(run.events):
+            break
+    if not run.accounts:
+        raise SystemExit("run produced no accounts; recording not promoted")
+    shutil.copy(LAST_RUN, SAMPLE_RUN)
+    (RUNS_DIR / "sample_hubspot_companies.csv").write_text(
+        to_csv([company_row(a) for a in run.accounts], COMPANY_COLUMNS))
+    (RUNS_DIR / "sample_hubspot_contacts.csv").write_text(
+        to_csv([c for a in run.accounts for c in contact_rows(a)], CONTACT_COLUMNS))
+    print(f"saved {SAMPLE_RUN} and HubSpot CSVs in {RUNS_DIR}")
+
+
+if __name__ == "__main__":
+    main()
