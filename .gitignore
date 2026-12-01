@@ -11,3 +11,4 @@ data/enriched.csv
 data/enrichment_log.csv
 data/scored.csv
 data/grantees.csv
+data/llm_log.csv

@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Type, TypeVar
 
@@ -38,6 +39,7 @@ LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "gemini")
 FAST_MODEL_DEFAULT = os.environ.get("LLM_MODEL_FAST", "gemini-3.5-flash-lite")
 SMART_MODEL_DEFAULT = os.environ.get("LLM_MODEL_SMART", "gemini-3.8-flash")
 SLEEP_SECONDS = float(os.environ.get("LLM_SLEEP_SECONDS", "3"))
+TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "90"))
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -73,8 +75,34 @@ def _cache_set(key: str, data: dict) -> None:
     (CACHE_DIR / f"{key}.json").write_text(json.dumps(data))
 
 
+_trackers: list[list[dict]] = []
+
+
+@contextmanager
+def track():
+    """Collect every call made inside the block, e.g. for per-item cost logging:
+
+        with llm.track() as calls:
+            llm.research(...)
+        sum(c["input_tokens"] for c in calls)
+
+    Each entry: {kind, model, latency_ms, input_tokens, output_tokens, cache_hit}.
+    """
+    calls: list[dict] = []
+    _trackers.append(calls)
+    try:
+        yield calls
+    finally:
+        _trackers.remove(calls)
+
+
 def _log_call(kind: str, model: str, latency_ms: float, input_tokens: int,
               output_tokens: int, cache_hit: bool) -> None:
+    record = {"kind": kind, "model": model, "latency_ms": latency_ms,
+              "input_tokens": input_tokens, "output_tokens": output_tokens,
+              "cache_hit": cache_hit}
+    for calls in _trackers:
+        calls.append(record)
     DATA_DIR.mkdir(exist_ok=True)
     file_exists = LOG_CSV.exists()
     with open(LOG_CSV, "a", newline="") as f:
@@ -100,7 +128,15 @@ class GeminiProvider:
         from google import genai  # local import: keep this module importable without the SDK too
         self._genai = genai
         self._types = genai.types
-        self._client = genai.Client(api_key=api_key)
+        # Disable the SDK's own retry loop (tenacity in _retrying() owns retries; stacking
+        # both multiplies wait time on a hard quota error) and bound each request.
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=genai.types.HttpOptions(
+                timeout=int(TIMEOUT_SECONDS * 1000),
+                retry_options=genai.types.HttpRetryOptions(attempts=1),
+            ),
+        )
 
     def generate(self, prompt: str, model: str) -> tuple[str, int, int]:
         @_retrying()

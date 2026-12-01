@@ -33,16 +33,16 @@ signal, score and draft outreach, then push to HubSpot/Slack.
                                                              │
                                               ┌──────────────▼──────────────┐
                                               │ match.py                    │
-                                              │  rapidfuzz name+state       │
-                                              │  >=90 auto / 70-90 Claude /  │
-                                              │  <70 review queue           │
+                                              │  rapidfuzz on normalized    │
+                                              │  names; >=90 auto / 70-90   │
+                                              │  LLM / <70 review queue     │
                                               └───────┬──────────────┬───────┘
                                                       │              │
                                       data/matches.csv│              │data/review_queue.csv
                                                       ▼              ▼
                                         ┌──────────────────┐   (human review)
                                         │ enrich.py         │
-                                        │  Claude + web      │
+                                        │  LLM + grounded    │
                                         │  search, top N      │
                                         │  accounts by $       │
                                         └─────────┬───────────┘
@@ -73,8 +73,8 @@ signal, score and draft outreach, then push to HubSpot/Slack.
 |---|---|---|---|
 | `parse_awards.py` | DOJ SVPP award PDF | `data/grantees.csv` | Reconstructs table rows from raw PDF character positions (pdfplumber's own text/word extraction mis-splits several words and floats some state labels off their row); asserts 211 rows / $74,785,459 |
 | `nces.py` | `data/grantees.csv` | `data/districts.csv` | Pulls CCD directory per state from the Urban Institute Education Data API, cached once fetched |
-| `match.py` | grantees + districts | `data/matches.csv`, `data/review_queue.csv` | rapidfuzz name+state match; 70-90 band adjudicated by Claude |
-| `enrich.py` | `data/matches.csv` | `data/enriched.csv`, `data/enrichment_log.csv` | Top N accounts by award size, Claude + server-side web search, strict JSON, confidence gating |
+| `match.py` | grantees + districts | `data/matches.csv`, `data/review_queue.csv` | rapidfuzz on normalized names (generic tokens/NCES ids stripped, abbreviations expanded); auto needs WRatio and full-name token_sort_ratio >= 90 with no number mismatch; 70-90 band top-5 adjudicated via `llm.generate_json`; non-district recipients (police, city/county govt) go straight to review |
+| `enrich.py` | `data/matches.csv` | `data/enriched.csv`, `data/enrichment_log.csv` | Top N accounts by award size (enrollment tie-break), `llm.research` (search-grounded) then `llm.generate_json` extraction; sources restricted to grounding URLs; confidence gating; aborts after 3 consecutive failures |
 | `score.py` | `data/enriched.csv` | `data/scored.csv` | timing(40) + fit(35) + intent(25), why_now, product_wedge, draft email |
 | `push.py` | `data/scored.csv`, `data/partners.csv` | HubSpot companies/tasks, Slack alerts | Routes enrollment>5000 to AE, else to the state's partner |
 | `app.py` | `data/scored.csv` | Streamlit UI | Ranked table + account drawer + manual "Push to HubSpot" |
@@ -113,7 +113,11 @@ obj = llm.research_json(prompt, MyPydanticModel)            # research() then ge
   -- exact per-model RPM/TPM/RPD aren't published statically, check
   https://aistudio.google.com/rate-limit for your project.
 - **Logging:** every call (hit or miss) appends a row to `data/llm_log.csv`: model, latency,
-  input/output tokens, cache hit.
+  input/output tokens, cache hit. `with llm.track() as calls:` collects the same records for
+  calls made inside the block (used by `enrich.py` for per-account cost).
+- **Timeouts:** each request is bounded by `LLM_TIMEOUT_SECONDS` (default 90); the SDK's own
+  retry loop is disabled so tenacity is the single retry layer (a hard quota 429 costs ~30s,
+  not minutes).
 
 ### Swapping providers
 
@@ -141,8 +145,10 @@ pip install -r requirements.txt
 cp .env.example .env   # fill in GEMINI_API_KEY, HUBSPOT_TOKEN, SLACK_WEBHOOK_URL
 ```
 
-`match.py` and `enrich.py` currently call the Anthropic SDK directly (not yet routed through
-`llm.py`) and separately need `ANTHROPIC_API_KEY` set in the environment to run.
+`match.py` and `enrich.py` call the LLM only through `llm.py` (cached, retried, logged), so
+`GEMINI_API_KEY` is the only LLM key needed. `enrich.py` needs search grounding, i.e. a
+billing-enabled Gemini project (see LLM provider notes above); on the free tier every
+`research()` call returns 429 and `enrich.py` aborts without touching `data/enriched.csv`.
 
 Run the pipeline in order:
 
@@ -163,7 +169,8 @@ replace with your real partner roster before running `push.py`.
 
 - **Parse:** 211 awards parsed, totaling $74,785,459 (matches the PDF's own summary page), across 37 states
 - **NCES:** 17,597 districts cached across those 37 states
-- Match rate, enrichment cost/latency, and score distribution populate once
-  `match.py` / `enrich.py` / `score.py` are run end-to-end with API keys
-  configured (see `data/review_queue.csv`, `data/enrichment_log.csv`,
-  `data/scored.csv`).
+- **Match:** 181/211 matched (85.8%): 148 auto, 33 LLM-accepted (`gemini-3.5-flash-lite`);
+  30 to review queue (11 LLM-rejected, 6 below threshold, 13 non-district recipients)
+- Enrichment cost/latency and score distribution populate once `enrich.py` runs on a
+  billing-enabled Gemini project (search grounding); see `data/enrichment_log.csv`,
+  `data/scored.csv`.
