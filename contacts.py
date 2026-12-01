@@ -102,8 +102,17 @@ class Apollo:
 
 
 def apollo_from_env(log=None) -> Apollo | None:
-    key = os.environ.get("APOLLO_API_KEY")
-    return Apollo(key, log=log) if key else None
+    key = (os.environ.get("APOLLO_API_KEY") or "").strip().strip("'\"")
+    if not key:
+        return None
+    if not key.isascii() or any(ch.isspace() for ch in key):
+        # e.g. a key copied from a truncated display ("abc…"); HTTP headers can't carry it
+        if log:
+            log("APOLLO_API_KEY in .env contains a space or a non-standard character such as '…'. "
+                "It was probably copied shortened. Copy the full key from Apollo again. "
+                "Continuing without Apollo.", "warn")
+        return None
+    return Apollo(key, log=log)
 
 
 # --------------------------------------------------------------------------- email format guessing

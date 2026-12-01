@@ -49,7 +49,8 @@ RESEARCH_MODEL = os.environ.get("ENRICH_MODEL", "claude-sonnet-5-5")
 DRAFT_MODEL = os.environ.get("DRAFT_MODEL", "claude-sonnet-5-5")
 ADJUDICATION_MODEL = match.ADJUDICATION_MODEL
 RESEARCH_WORKERS = int(os.environ.get("RESEARCH_WORKERS", "3"))
-MAX_SEARCHES = int(os.environ.get("RESEARCH_MAX_SEARCHES", "6"))
+MAX_SEARCHES = int(os.environ.get("RESEARCH_MAX_SEARCHES", "8"))
+MAX_PAGE_READS = int(os.environ.get("RESEARCH_MAX_PAGE_READS", "4"))
 AE_ENROLLMENT_THRESHOLD = 5000
 SENDER_COMPANY = os.environ.get("DEMO_SENDER_COMPANY", "our team")
 
@@ -211,21 +212,24 @@ The account just won a 2025 DOJ COPS School Violence Prevention Program (SVPP) a
 funds coordination with law enforcement, training, and physical security technology such as \
 metal detectors, locks, lighting, emergency notification and other deterrent measures.
 
-Research the account on the web. Prioritize, in order:
-1. How they plan to use the SVPP money (district/press announcements, board minutes, local news).
-2. Who owns the purchase: superintendent, director of safety/security, facilities, IT, chief of police.
-3. What security systems they already run (camera, access control, panic button, visitor \
-management vendors) -- board agendas, bids and news often name them.
-4. Open or recent safety/security RFPs, bids, bonds or levies.
-5. Notable recent safety incidents (only if reported by credible news).
+The award itself is already confirmed: do not spend searches looking for the DOJ award list.
 
-For contacts, find the district's staff directory, administration or "contact us" page and \
-read it with web_fetch: public districts usually print the superintendent's and department \
-heads' work emails and phone numbers there. Copy emails and phones exactly as printed. Also \
-note a few other staff name/email pairs from the same site so the email format can be learned, \
-and record the district's general contact (main office or info inbox and phone) as a fallback.
+You have a limited number of web searches and page reads, so spend them in this order:
+1. Contacts (most important). Search for the district's own site and its administration, \
+staff directory, departments or "contact us" page, then read that page with web_fetch. Public \
+districts usually print the superintendent's and department heads' names, work emails and \
+phone numbers there. Copy them exactly as printed. Note a few other staff name/email pairs \
+from the same site so the email format can be learned, and record the district's general \
+contact (main office or info inbox and phone).
+2. Who owns safety purchases: superintendent, director of safety/security, facilities, IT, \
+chief of police, plus any safety coordinator named on the district site.
+3. Current security systems and buying signals: board agendas/minutes, bids, bonds or levies \
+that name camera, access control, panic button or visitor management vendors.
+4. How they plan to use the SVPP money (district announcements, board minutes, local news).
+5. Notable recent safety incidents, only if reported by credible news.
 
-Use several targeted searches; do not repeat near-identical queries. Never invent a person, \
+Do not repeat near-identical queries; if a search finds nothing, change approach (for example \
+search the district's own domain). Never invent a person, \
 email, vendor or URL: every item must come from a page you actually saw, and leave a field \
 empty or null rather than guess. When done, call save_account_profile exactly once."""
 
@@ -286,7 +290,9 @@ def requests_errors() -> tuple:
 
 
 def has_apollo_key() -> bool:
-    return bool(os.environ.get("APOLLO_API_KEY"))
+    """True only for a usable key, so the toolbar never says Apollo is connected when it isn't."""
+    key = (os.environ.get("APOLLO_API_KEY") or "").strip().strip("'\"")
+    return bool(key) and key.isascii() and not any(ch.isspace() for ch in key)
 
 
 def has_api_key() -> bool:
@@ -778,7 +784,7 @@ class Run:
         messages = [{"role": "user", "content": user}]
         tools = [
             {"type": "web_search_20260209", "name": "web_search", "max_uses": MAX_SEARCHES},
-            {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 3},
+            {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": MAX_PAGE_READS},
             PROFILE_TOOL,
         ]
         profile = None
@@ -920,6 +926,15 @@ class Run:
                 summary = contacts.enrich_account(a, None, lambda m: self.log("enrich", m))
             except requests_errors() as e:
                 self.log("enrich", f"Couldn't reach Apollo ({type(e).__name__}). Continuing without it.", "warn")
+                apollo = None
+                summary = contacts.enrich_account(a, None, lambda m: self.log("enrich", m))
+            except Stopped:
+                raise
+            except Exception as e:
+                # an Apollo problem must never end the run: finish this stage without it
+                traceback.print_exc()
+                self.log("enrich", f"Apollo lookup failed ({type(e).__name__}: {str(e)[:120]}). "
+                                   f"Continuing without Apollo.", "warn")
                 apollo = None
                 summary = contacts.enrich_account(a, None, lambda m: self.log("enrich", m))
             for k in totals:
