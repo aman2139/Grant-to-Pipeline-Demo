@@ -59,7 +59,7 @@ def run(req: RunRequest) -> dict:
     if req.mode not in ("live", "replay"):
         raise HTTPException(400, "mode must be live or replay")
     if req.mode == "live" and not engine.has_api_key():
-        raise HTTPException(400, "ANTHROPIC_API_KEY is not set -- use replay mode or add the key")
+        raise HTTPException(400, "No Anthropic key (ANTHROPIC_API_KEY or DEMO_ANTHROPIC_API_KEY) -- use replay mode or add the key")
     if req.mode == "replay" and not engine.replay_source():
         raise HTTPException(400, "No recorded run yet -- do one live run first")
     try:

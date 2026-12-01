@@ -240,8 +240,17 @@ def load_partners() -> dict[str, dict]:
         return {row["state"]: row for row in csv.DictReader(f)}
 
 
+# Cloud sessions reserve ANTHROPIC_API_KEY for the agent itself, so a key saved under
+# that name never reaches the process. DEMO_ANTHROPIC_API_KEY works everywhere.
+KEY_ENV_NAMES = ("ANTHROPIC_API_KEY", "DEMO_ANTHROPIC_API_KEY")
+
+
+def api_key() -> str | None:
+    return next((os.environ[n] for n in KEY_ENV_NAMES if os.environ.get(n)), None)
+
+
 def has_api_key() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    return bool(api_key() or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
 def replay_source() -> Path | None:
@@ -492,7 +501,8 @@ class Run:
     # --- live --------------------------------------------------------------
     def _live(self) -> None:
         import anthropic
-        self.client = anthropic.Anthropic(max_retries=4)
+        key = api_key()
+        self.client = anthropic.Anthropic(max_retries=4, **({"api_key": key} if key else {}))
         self.emit("run", mode="live", top_n=self.top_n,
                   models={"research": RESEARCH_MODEL, "draft": DRAFT_MODEL, "match": ADJUDICATION_MODEL})
 
@@ -894,7 +904,7 @@ def main() -> None:
 
     top_n = int(sys.argv[1]) if len(sys.argv) > 1 else 5
     if not has_api_key():
-        raise SystemExit("ANTHROPIC_API_KEY is not set")
+        raise SystemExit("Set ANTHROPIC_API_KEY or DEMO_ANTHROPIC_API_KEY")
     run = start_run("live", top_n)
     i = 0
     while True:

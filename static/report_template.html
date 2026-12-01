@@ -1,0 +1,323 @@
+<title>SVPP Grant Pipeline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one reading column; a funnel opens the page, account dossiers follow in rank order, CRM handoff closes it. */
+:root{
+  --bg:#f4f6f9; --surface:#ffffff; --sunk:#eef1f6; --ink:#141a26; --muted:#5b6578; --faint:#8a93a4; --line:#dde2ea;
+  --accent:#2f5bd3; --ai:#b9582a; --ok:#1d7f55; --warn:#9a6210;
+  --timing:#c46a3a; --fit:#2f5bd3; --intent:#1d7f55;
+  --f-display:"Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body:Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1118; --surface:#151b26; --sunk:#111722; --ink:#e7ebf2; --muted:#98a3b6; --faint:#6c778b; --line:#263043;
+  --accent:#8aa8ff; --ai:#ec9a68; --ok:#4fd39b; --warn:#e9b452;
+  --timing:#ec9a68; --fit:#8aa8ff; --intent:#4fd39b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1118; --surface:#151b26; --sunk:#111722; --ink:#e7ebf2; --muted:#98a3b6; --faint:#6c778b; --line:#263043;
+  --accent:#8aa8ff; --ai:#ec9a68; --ok:#4fd39b; --warn:#e9b452;
+  --timing:#ec9a68; --fit:#8aa8ff; --intent:#4fd39b; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+.wrap{max-width:1080px;margin:0 auto;padding-block:40px 64px;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;letter-spacing:-.015em}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.08}
+h2{font-size:22px}
+h3{font-size:18px;line-height:1.25}
+a{color:var(--accent)}
+.eyebrow{font:500 12px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.lede{color:var(--muted);max-width:62ch;margin:0;font-size:16.5px}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:var(--f-mono);font-size:12.5px}
+.muted{color:var(--muted)}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+header{display:flex;flex-direction:column;gap:14px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 22px;color:var(--muted);font-size:13px}
+.meta b{color:var(--ink);font-weight:600}
+
+/* funnel */
+.funnel{display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.f-row{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr) 92px;gap:14px;align-items:center}
+.f-row .lbl{font-size:14px}
+.f-row .lbl small{display:block;color:var(--faint);font-size:12px}
+.f-track{height:12px;background:var(--sunk);border-radius:6px;overflow:hidden}
+.f-bar{height:100%;background:var(--accent);border-radius:6px;min-width:3px}
+.f-bar.ai{background:var(--ai)}
+.f-row .v{font:600 20px/1 var(--f-display);text-align:right}
+.f-note{color:var(--faint);font-size:12px;margin-top:4px}
+
+section{display:flex;flex-direction:column;gap:16px}
+.sec-h{display:flex;flex-direction:column;gap:6px}
+
+/* claude decisions */
+.decisions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:10px}
+.dec{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.dec .who{font-weight:600;font-size:14px}
+.dec .to{font-size:13px;color:var(--muted)}
+.dec .why{font-size:13px}
+.tag{display:inline-block;font:500 11px/1.5 var(--f-mono);padding:0 7px;border-radius:5px;border:1px solid currentColor;width:max-content}
+.tag.yes{color:var(--ok)} .tag.no{color:var(--warn)}
+
+/* dossiers */
+.dossier{background:var(--surface);border:1px solid var(--line);border-radius:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow:hidden}
+.d-head{grid-column:1/-1;display:flex;gap:18px;align-items:flex-start;padding:18px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.rank{font:700 15px/1 var(--f-mono);color:var(--faint);padding-top:5px}
+.d-title{flex:1;min-width:220px;display:flex;flex-direction:column;gap:4px}
+.d-sub{color:var(--muted);font-size:13.5px}
+.d-score{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:200px}
+.big{font:700 34px/1 var(--f-display)}
+.tier{font:600 12px/1 var(--f-mono);padding:3px 7px;border-radius:5px;margin-left:6px;vertical-align:8px;background:var(--sunk)}
+.tier.A{color:var(--ok)} .tier.B{color:var(--accent)} .tier.C{color:var(--muted)}
+.sbar{display:flex;width:200px;height:8px;border-radius:4px;background:var(--sunk);overflow:hidden}
+.sbar i{display:block;height:100%}
+.slegend{font-size:11.5px;color:var(--muted)}
+.slegend b{font-weight:600}
+.d-left,.d-right{padding:18px 22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.d-right{background:var(--sunk);border-left:1px solid var(--line)}
+.kv{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;font-size:14px}
+.kv .k{font:500 11px/1.9 var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.person{line-height:1.4}
+.person span{color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:1px 8px;background:var(--surface)}
+.queries{display:flex;flex-direction:column;gap:4px}
+.q{font:12px/1.45 var(--f-mono);color:var(--muted)}
+.q::before{content:"⌕ ";color:var(--ai)}
+.why li{margin:2px 0;font-size:13.5px}
+.why{margin:0;padding-left:18px}
+.pts{font:500 12px var(--f-mono)}
+.email{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;white-space:pre-wrap;font-size:14px;line-height:1.6}
+.row-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.btn{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 11px;font-size:13px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+.srcs{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px}
+
+/* handoff */
+.handoff{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font:500 11px var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--faint);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--sunk)}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+ol.steps{margin:0;padding-left:20px;color:var(--muted);font-size:14px}
+ol.steps li{margin:3px 0}
+code{font-family:var(--f-mono);font-size:12.5px;color:var(--ink)}
+.notes{color:var(--faint);font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom, 0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+textarea.fallback{width:100%;height:140px;font:12px var(--f-mono);background:var(--sunk);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+
+@media (max-width:760px){
+  .dossier{grid-template-columns:minmax(0,1fr)}
+  .d-right{border-left:0;border-top:1px solid var(--line)}
+  .d-score{align-items:flex-start}
+  .f-row{grid-template-columns:minmax(0,1fr) 70px}
+  .f-row .f-track{grid-column:1/-1;grid-row:2}
+  .kv{grid-template-columns:minmax(0,1fr);gap:2px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap" id="app">
+  <header>
+    <div class="eyebrow">Recorded live run · 2025 DOJ COPS School Violence Prevention Program</div>
+    <h1>SVPP Grant Pipeline</h1>
+    <p class="lede" id="lede"></p>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <div class="funnel" id="funnel" aria-label="Pipeline funnel"></div>
+
+  <section id="accountsSec">
+    <div class="sec-h">
+      <div class="eyebrow">Ranked accounts</div>
+      <h2>Who to call first, and what to say</h2>
+      <p class="lede">Each account was researched on the open web by Claude. Every buyer, vendor and plan below comes from a cited page. Scores combine timing (40), fit (35) and intent (25).</p>
+    </div>
+    <div id="accounts" style="display:flex;flex-direction:column;gap:18px"></div>
+  </section>
+
+  <section id="matchSec">
+    <div class="sec-h">
+      <div class="eyebrow">Entity resolution</div>
+      <h2>Where Claude made the call</h2>
+      <p class="lede" id="matchLede"></p>
+    </div>
+    <div class="decisions" id="decisions"></div>
+  </section>
+
+  <section>
+    <div class="sec-h">
+      <div class="eyebrow">CRM handoff</div>
+      <h2>Into HubSpot</h2>
+    </div>
+    <div class="handoff">
+      <div class="actions">
+        <button class="btn primary" id="copyCompanies" type="button">Copy companies CSV</button>
+        <button class="btn" id="copyContacts" type="button">Copy contacts CSV</button>
+      </div>
+      <div id="fallback"></div>
+      <div class="tblwrap"><table id="coTable"></table></div>
+      <ol class="steps">
+        <li>Paste each copied CSV into a file: <code>hubspot_companies.csv</code> and <code>hubspot_contacts.csv</code>.</li>
+        <li>In HubSpot: Contacts → Import → Start an import → File from computer → Multiple files with associations.</li>
+        <li>Pick Companies and Contacts; the common column is <code>Company Domain Name</code>.</li>
+        <li>Standard columns map automatically. For Grant Amount, Signal Score, Why Now, Product Wedge, Routed To and Outreach Draft, choose “Create new property” once.</li>
+      </ol>
+    </div>
+  </section>
+
+  <footer class="notes" id="notes"></footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const D = __DATA__;
+const $ = s => document.querySelector(s);
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+const money = n => "$" + Math.round(Number(n)).toLocaleString("en-US");
+const fmt = n => (n == null || n === "" || isNaN(Number(n))) ? null : Number(n).toLocaleString("en-US");
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return null; } };
+const S = D.summary, ST = D.stages;
+
+/* header */
+const total = ST.ingest?.total || 0;
+$("#lede").textContent = `${S.awards} federal school-safety awards worth ${money(total)} went in. ${S.researched} researched, scored and routed accounts with drafted first-touch emails came out, ready to import into HubSpot.`;
+[["Run time", `${Math.round(S.seconds)}s`], ["AI spend", `$${Number(S.cost_usd).toFixed(2)}`], ["Live web searches", S.searches],
+ ["Research model", D.models.research], ["Matching model", D.models.match]].forEach(([k, v]) => {
+  if (v == null) return; const s = el("span"); s.append(k + " ", el("b", "", String(v))); $("#meta").appendChild(s);
+});
+
+/* funnel (bar widths share one scale: awards = 100%) */
+const buyers = D.accounts.reduce((n, a) => n + ((a.profile || {}).contacts || []).length, 0);
+const tierA = D.accounts.filter(a => a.score && a.score.tier === "A").length;
+const rows = [
+  ["Awards ingested", `${money(total)} across ${ST.ingest?.states || "–"} states`, S.awards, false],
+  ["Matched to NCES districts", `of ${ST.reference?.districts?.toLocaleString("en-US") || "17,597"} district records`, S.matched, false],
+  ["Researched on the web", `top accounts by award, then enrollment`, S.researched, true],
+  ["Buyers identified", `named, with title and source`, buyers, true],
+  ["Tier A accounts", `score 70 or higher`, tierA, false],
+];
+rows.forEach(([l, sub, v, ai]) => {
+  const r = el("div", "f-row");
+  const lbl = el("div", "lbl", l); lbl.appendChild(el("small", "", sub));
+  const tr = el("div", "f-track"); const b = el("div", "f-bar" + (ai ? " ai" : ""));
+  b.style.width = (100 * v / Math.max(S.awards, 1)).toFixed(2) + "%"; tr.appendChild(b);
+  r.append(lbl, tr, el("div", "v num", String(v)));
+  $("#funnel").appendChild(r);
+});
+$("#funnel").appendChild(el("div", "f-note", "Bars share one scale, so the narrow end shows how selective the pipeline is. Orange stages are done by Claude."));
+
+/* accounts */
+function kv(k, content) {
+  const r = el("div", "kv"); r.appendChild(el("div", "k", k));
+  const v = el("div"); if (typeof content === "string") v.textContent = content; else v.appendChild(content);
+  r.appendChild(v); return r;
+}
+D.accounts.forEach((a, i) => {
+  const p = a.profile || {}, s = a.score || {};
+  const d = el("article", "dossier");
+  const h = el("div", "d-head");
+  h.appendChild(el("div", "rank", String(i + 1).padStart(2, "0")));
+  const t = el("div", "d-title");
+  t.appendChild(el("h3", "", a.display_name));
+  const sub = [a.state, fmt(a.enrollment) && `${fmt(a.enrollment)} students`, fmt(a.number_of_schools) && `${fmt(a.number_of_schools)} schools`, `${money(a.award_amount)} SVPP award`, p.website_domain].filter(Boolean).join(" · ");
+  t.appendChild(el("div", "d-sub", sub));
+  const lead = el("div", "d-sub"); lead.append("Lead with ", el("b", "", a.wedge || "–"), ` · routed to ${a.routed_to || "–"}`);
+  t.appendChild(lead);
+  const sc = el("div", "d-score");
+  const big = el("div"); big.append(el("span", "big num", String(s.total ?? "–")), el("span", "tier " + (s.tier || ""), "Tier " + (s.tier || "–")));
+  const bar = el("div", "sbar"); bar.setAttribute("aria-label", `timing ${s.timing} of 40, fit ${s.fit} of 35, intent ${s.intent} of 25`);
+  [["timing", s.timing], ["fit", s.fit], ["intent", s.intent]].forEach(([k, v]) => { const x = el("i"); x.style.width = (v || 0) + "%"; x.style.background = `var(--${k})`; bar.appendChild(x); });
+  const lg = el("div", "slegend");
+  [["timing", s.timing, 40], ["fit", s.fit, 35], ["intent", s.intent, 25]].forEach(([k, v, m], j) => {
+    if (j) lg.append(" · "); const b = el("b", "", k); b.style.color = `var(--${k})`; lg.append(b, ` ${v}/${m}`); });
+  sc.append(big, bar, lg);
+  h.append(t, sc); d.appendChild(h);
+
+  const L = el("div", "d-left");
+  if (p.summary) L.appendChild(kv("Summary", p.summary));
+  if (p.grant_use_plan) L.appendChild(kv("SVPP plan", p.grant_use_plan));
+  const ppl = el("div");
+  (p.contacts || []).forEach(c => { const x = el("div", "person"); x.append(el("b", "", c.name), el("span", "", ` · ${c.title}`)); if (c.email) { x.append(el("br"), el("span", "mono", c.email)); } ppl.appendChild(x); });
+  L.appendChild(kv("Buyers", (p.contacts || []).length ? ppl : "None published"));
+  const stack = el("div", "chips"); (p.safety_stack || []).forEach(x => { const c = el("span", "chip", x.vendor); c.title = `${x.category}: ${x.evidence}`; stack.appendChild(c); });
+  L.appendChild(kv("Current stack", (p.safety_stack || []).length ? stack : "Not found"));
+  if ((p.procurement || []).length) { const pr = el("div"); p.procurement.forEach(x => pr.appendChild(el("div", "", `${x.title} (${x.status}${x.date ? ", " + x.date : ""})`))); L.appendChild(kv("Procurement", pr)); }
+  if ((p.incidents || []).length) L.appendChild(kv("Signals", p.incidents.map(x => x.summary).join(" · ")));
+  const why = el("ul", "why"); (s.reasons || []).forEach(r => { const li = el("li"); li.append(el("span", "pts", `+${r.points} ${r.bucket} `), r.why); why.appendChild(li); });
+  L.appendChild(kv("Why now", why));
+  if ((a.queries || []).length) { const q = el("div", "queries"); a.queries.forEach(x => q.appendChild(el("div", "q", x))); L.appendChild(kv("Searched", q)); }
+  const srcs = el("div", "srcs");
+  (p.sources || []).forEach(u => { const hn = host(u); if (!hn || !/^https?:/i.test(u)) return; const l = el("a", "", hn); l.href = u; l.target = "_blank"; l.rel = "noopener"; srcs.appendChild(l); });
+  L.appendChild(kv(`Sources (${(p.sources || []).length})`, srcs));
+  const conf = el("div", "muted", `${Math.round((p.confidence || 0) * 100)}% research confidence · ${a.searches ?? "–"} searches · ${a.research_seconds ?? "–"}s · $${Number(a.research_cost || 0).toFixed(3)}`);
+  conf.style.fontSize = "12.5px"; L.appendChild(conf);
+
+  const R = el("div", "d-right");
+  const rh = el("div", "row-h"); rh.appendChild(el("div", "eyebrow", "Drafted first-touch email"));
+  const cb = el("button", "btn", "Copy email"); cb.type = "button"; cb.onclick = () => copy(a.email || "", "Email copied"); rh.appendChild(cb);
+  R.append(rh, el("div", "email", a.email || "No draft"));
+  d.append(L, R);
+  $("#accounts").appendChild(d);
+});
+
+/* entity resolution */
+const st = ST.match || {};
+$("#matchLede").textContent = `${st.auto} of ${st.total} recipients matched on their core name alone. ${D.claude.length} were ambiguous (near-identical districts, or a city or county sharing a district's name) and went to Claude, which accepted ${st.claude} and rejected ${D.claude.length - st.claude}. ${D.review.length} had no credible candidate and went to a human review queue.`;
+D.claude.forEach(m => {
+  const c = el("div", "dec");
+  c.appendChild(el("span", "tag " + (m.method === "claude" ? "yes" : "no"), m.method === "claude" ? "matched" : "rejected"));
+  c.appendChild(el("div", "who", `${m.recipient} (${m.state})`));
+  if (m.district) c.appendChild(el("div", "to", "→ " + m.district));
+  if (m.reason) c.appendChild(el("div", "why", m.reason));
+  $("#decisions").appendChild(c);
+});
+if (!D.claude.length) $("#matchSec").hidden = true;
+
+/* handoff */
+function parseCSV(text) {
+  const out = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true; else if (ch === ",") { row.push(f); f = ""; }
+    else if (ch === "\n") { row.push(f.replace(/\r$/, "")); out.push(row); row = []; f = ""; } else f += ch;
+  }
+  if (f || row.length) { row.push(f); out.push(row); }
+  return out;
+}
+const co = parseCSV(D.companies_csv);
+const show = ["Company name", "Company Domain Name", "State/Region", "Signal Score", "Signal Tier", "Product Wedge", "Routed To", "Grant Amount"];
+const idx = show.map(c => co[0].indexOf(c));
+const thead = el("tr"); show.forEach(c => thead.appendChild(el("th", "", c)));
+$("#coTable").appendChild(thead);
+co.slice(1).forEach(r => { const tr = el("tr"); idx.forEach(i => tr.appendChild(el("td", "", r[i] ?? ""))); $("#coTable").appendChild(tr); });
+
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); }
+function copy(text, msg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(msg), () => fallback(text));
+  } else fallback(text);
+}
+function fallback(text) {
+  const box = $("#fallback"); box.innerHTML = "";
+  const ta = el("textarea", "fallback"); ta.id = "fallbackText"; ta.value = text; ta.readOnly = true; box.appendChild(ta);
+  ta.focus(); ta.select(); toast("Select all and copy from the box");
+}
+$("#copyCompanies").onclick = () => copy(D.companies_csv, `Companies CSV copied (${co.length - 1} rows)`);
+$("#copyContacts").onclick = () => copy(D.contacts_csv, "Contacts CSV copied");
+
+/* notes */
+const notes = $("#notes");
+notes.appendChild(el("div", "", "Source data: DOJ COPS Office 2025 SVPP award list (cops.usdoj.gov); NCES Common Core of Data via the Urban Institute Education Data API. Research facts come from public web pages cited per account; verify before outreach."));
+(D.warnings || []).forEach(w => notes.appendChild(el("div", "", "Run note: " + w)));
+</script>
