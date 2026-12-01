@@ -107,6 +107,13 @@ section{display:flex;flex-direction:column;gap:20px}
 .kv{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;font-size:15px;padding:11px 0;border-top:.5px solid var(--sep)}
 .kv .k{color:var(--muted);font-size:14px}
 .person{line-height:1.45}
+.person + .person{margin-top:8px}
+.contact-line{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:14px;color:var(--muted)}
+.contact-line .guess{text-decoration:underline dotted;text-underline-offset:3px}
+.src{font-size:12px;font-weight:600;padding:1px 7px;border-radius:6px;white-space:nowrap}
+.src.website{background:var(--ok-tint);color:var(--ok)}
+.src.apollo{background:color-mix(in srgb, var(--accent) 12%, transparent);color:var(--accent)}
+.src.guessed{background:var(--warn-tint);color:var(--warn)}
 .person span{color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{font-size:13px;background:var(--fill);border-radius:7px;padding:2px 9px}
@@ -306,8 +313,20 @@ D.accounts.forEach((a, i) => {
   if (p.summary) L.appendChild(kv("Summary", p.summary));
   if (p.grant_use_plan) L.appendChild(kv("Grant plan", p.grant_use_plan));
   const ppl = el("div");
-  (p.contacts || []).forEach(c => { const x = el("div", "person"); x.append(el("b", "", c.name), el("span", "", ` · ${c.title}`)); if (c.email) { x.append(el("br"), el("span", "mono", c.email)); } ppl.appendChild(x); });
+  const SRC = { website: "District website", apollo: "Apollo" };
+  (p.contacts || []).forEach(c => {
+    const x = el("div", "person"); x.append(el("b", "", c.name), el("span", "", ` · ${c.title}`));
+    const line = el("div", "contact-line");
+    if (c.email) line.append(el("span", "mono", c.email));
+    else if (c.guessed_email) line.append(el("span", "mono guess", c.guessed_email));
+    if (c.email && c.email_source) line.append(el("span", "src " + c.email_source, SRC[c.email_source] + (c.email_source === "apollo" && c.email_status ? `, ${c.email_status}` : "")));
+    else if (c.guessed_email) line.append(el("span", "src guessed", "Guessed format, check before sending"));
+    if (c.phone) line.append(el("span", "", c.phone));
+    if (line.childNodes.length) x.append(line);
+    ppl.appendChild(x);
+  });
   L.appendChild(kv("Buyers", (p.contacts || []).length ? ppl : "None published"));
+  if (a.district_phone) L.appendChild(kv("Main line", a.district_phone));
   const stack = el("div", "chips"); (p.safety_stack || []).forEach(x => { const c = el("span", "chip", x.vendor); c.title = `${x.category}: ${x.evidence}`; stack.appendChild(c); });
   L.appendChild(kv("Current stack", (p.safety_stack || []).length ? stack : "Not found"));
   if ((p.procurement || []).length) { const pr = el("div"); p.procurement.forEach(x => pr.appendChild(el("div", "", `${x.title} (${x.status}${x.date ? ", " + x.date : ""})`))); L.appendChild(kv("Buying signals", pr)); }

@@ -91,7 +91,7 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 body.running .hero{display:none}
 
 /* progress steps */
-.rail{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));list-style:none;margin:0;padding:0}
+.rail{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));list-style:none;margin:0;padding:0}
 .stage{position:relative;display:flex;flex-direction:column;gap:2px;align-items:flex-start;background:none;border:0;padding:0 8px 0 0;text-align:left}
 .stage::after{content:"";position:absolute;top:7px;left:22px;right:6px;height:2px;border-radius:1px;background:var(--fill)}
 .stage:last-child::after{display:none}
@@ -191,6 +191,13 @@ body.running .hero{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{font-size:12px;background:var(--fill);border-radius:6px;padding:1px 8px}
 .person{line-height:1.4}
+.person + .person{margin-top:6px}
+.contact-line{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:13px;color:var(--label2)}
+.contact-line .guess{color:var(--label2);text-decoration:underline dotted;text-underline-offset:3px}
+.src{font-size:11px;font-weight:600;padding:0 6px;border-radius:5px;white-space:nowrap}
+.src.website{background:var(--green-tint);color:var(--green)}
+.src.apollo{background:var(--blue-tint);color:var(--blue)}
+.src.guessed{background:var(--yellow-tint);color:var(--yellow)}
 .person .ti{color:var(--label2)}
 .bar{display:flex;width:120px;height:4px;border-radius:2px;background:var(--fill);overflow:hidden}
 .bar i{display:block;height:100%}
@@ -307,8 +314,8 @@ dialog#keys form{display:flex;justify-content:flex-end}
   <section class="kpis" aria-label="Run totals">
     <div class="kpi"><div class="l">Grant dollars</div><div class="v" id="k-dollars">–</div><div class="s"><span id="k-awards">–</span> awards</div></div>
     <div class="kpi"><div class="l">Matched to a school district</div><div class="v" id="k-match">–</div><div class="s">Claude settles the unclear ones</div></div>
-    <div class="kpi"><div class="l">Accounts researched</div><div class="v" id="k-research">–</div><div class="s"><span id="k-contacts">–</span> buyers found</div></div>
-    <div class="kpi"><div class="l">AI cost</div><div class="v" id="k-cost">–</div><div class="s"><span id="k-search">–</span> web searches · <span id="k-time">–</span></div></div>
+    <div class="kpi"><div class="l">Accounts researched</div><div class="v" id="k-research">–</div><div class="s"><span id="k-contacts">–</span> buyers · <span id="k-emails">–</span> with email</div></div>
+    <div class="kpi"><div class="l">AI cost</div><div class="v" id="k-cost">–</div><div class="s"><span id="k-search">–</span> web searches · <span id="k-time">–</span><span id="k-apollo"></span></div></div>
   </section>
 
   <div class="main">
@@ -398,11 +405,12 @@ const STAGES = [
   {id:"reference",nm:"District data",      ai:false},
   {id:"match",    nm:"Match districts",    ai:true},
   {id:"research", nm:"Research",           ai:true},
+  {id:"enrich",   nm:"Find contacts",      ai:false},
   {id:"score",    nm:"Score & route",      ai:false},
   {id:"draft",    nm:"Draft emails",       ai:true},
   {id:"export",   nm:"HubSpot export",     ai:false},
 ];
-const STAGE_PANE = {ingest:"awards",reference:"awards",match:"match",research:"research",score:"research",draft:"research",export:"pipeline"};
+const STAGE_PANE = {ingest:"awards",reference:"awards",match:"match",research:"research",enrich:"research",score:"research",draft:"research",export:"pipeline"};
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; };
 const money = n => "$" + Math.round(Number(n)).toLocaleString();
@@ -422,7 +430,7 @@ let mode = "live", status = null, es = null, state = null, tick = null, runStart
 
 function resetState(){
   state = {awards:0, dollars:0, matchCounts:{auto:0,claude:0,reject:0,review:0}, matchTotal:0, matched:0,
-           accounts:{}, researched:0, searches:0, contacts:0, cost:0, final:null, companies:[], contactsRows:[]};
+           accounts:{}, researched:0, searches:0, contacts:0, emails:0, cost:0, final:null, companies:[], contactsRows:[]};
   $("#rail").innerHTML = "";
   STAGES.forEach((s,i)=>{
     const b = el("button","stage"); b.dataset.stage=s.id;
@@ -433,7 +441,8 @@ function resetState(){
     $("#rail").appendChild(b);
   });
   ["awardsBody","matchReject","matchClaude","matchAuto","matchReview","accGrid","pipeBody","log"].forEach(id=>$("#"+id).innerHTML="");
-  ["k-awards","k-dollars","k-match","k-research","k-search","k-contacts","k-cost","k-time"].forEach(id=>$("#"+id).textContent="–");
+  ["k-awards","k-dollars","k-match","k-research","k-search","k-contacts","k-emails","k-cost","k-time"].forEach(id=>$("#"+id).textContent="–");
+  $("#k-apollo").textContent="";
   ["n-awards","n-match","n-research","n-pipe"].forEach(id=>$("#"+id).textContent="");
   ["m-auto","m-claude","m-reject","m-review"].forEach(id=>$("#"+id).textContent="0");
   $("#banner").className="banner"; $("#banner").innerHTML="";
@@ -482,6 +491,7 @@ function setStage(id, st, summary){
     reference: s.districts ? `${fmtInt(s.districts)} districts` : "Loading district records",
     match: s.total ? `${s.matched} of ${s.total} matched` : "Matching names",
     research: s.researched!=null ? `${s.researched} accounts · ${s.sources} sources` : "Searching the web",
+    enrich: s.buyers!=null ? `${s.with_email} of ${s.buyers} with email` : "Looking up emails",
     score: s.avg!=null ? `${s.tier_a} Tier A · average ${s.avg}` : "Scoring",
     draft: s.drafted!=null ? `${s.drafted} emails drafted` : "Writing",
     export: s.companies!=null ? `${s.companies} companies · ${s.contacts} contacts` : "Preparing files",
@@ -581,6 +591,47 @@ function factRow(k, content){
   const v=el("div"); if(typeof content==="string") v.textContent=content; else if(content) v.appendChild(content);
   r.appendChild(v); return r;
 }
+// Where each email came from is part of the answer: a rep trusts "District website" or
+// "Apollo, verified" and double-checks a guess, which never goes in the Email column.
+const SOURCE_LABEL = {website:"District website", apollo:"Apollo"};
+function emailTag(c){
+  if(c.email && c.email_source){
+    const st = c.email_source==="apollo" && c.email_status ? `, ${c.email_status}` : "";
+    return el("span","src "+c.email_source, SOURCE_LABEL[c.email_source]+st);
+  }
+  if(c.guessed_email) return el("span","src guessed","Guessed format");
+  return null;
+}
+function buyersNode(list){
+  if(!(list||[]).length) return document.createTextNode("None published");
+  const box=el("div");
+  list.forEach(x=>{
+    const d=el("div","person"); d.append(el("b","",x.name), el("span","ti"," · "+x.title));
+    const line=el("div","contact-line");
+    if(x.email) line.append(el("span","",x.email));
+    else if(x.guessed_email) line.append(el("span","guess",x.guessed_email));
+    const tag=emailTag(x); if(tag) line.append(tag);
+    if(x.phone) line.append(el("span","",x.phone));
+    if(line.childNodes.length) d.append(line);
+    box.appendChild(d);
+  });
+  return box;
+}
+function renderContacts(ev){
+  const a=state.accounts[ev.id]; if(!a) return;
+  a.el.classList.remove("active");
+  if(a.profile) a.profile.contacts=ev.contacts;
+  const f=a.el.querySelector(".facts");
+  const old=f.querySelector(".f-buyers"); const nb=factRow("Buyers", buyersNode(ev.contacts)); nb.classList.add("f-buyers");
+  if(old) old.replaceWith(nb); else f.appendChild(nb);
+  if(ev.district_phone && !f.querySelector(".f-line")){
+    const ln=factRow("Main line", ev.district_phone); ln.classList.add("f-line"); nb.after(ln);
+  }
+  const p=a.profile||{};
+  setStatus(ev.id, (p.entity_type||"") + (p.website_domain? " · "+p.website_domain : ""), false);
+  state.emails += ev.summary ? ev.summary.with_email : 0;
+  $("#k-emails").textContent=state.emails;
+}
 function renderProfile(id, p, meta){
   const a=state.accounts[id]; if(!a) return;
   a.profile=p; const c=a.el; c.classList.add("has-profile"); c.classList.remove("active");
@@ -588,13 +639,7 @@ function renderProfile(id, p, meta){
   const f=c.querySelector(".facts"); f.innerHTML="";
   f.appendChild(factRow("Summary", p.summary));
   if(p.grant_use_plan) f.appendChild(factRow("Grant plan", p.grant_use_plan));
-  const ppl=el("div");
-  (p.contacts||[]).forEach(x=>{
-    const d=el("div","person"); d.append(el("b","",x.name), el("span","ti"," · "+x.title));
-    if(x.email){ d.append(el("br")); const m=el("span","mini",x.email); d.appendChild(m); }
-    ppl.appendChild(d);
-  });
-  f.appendChild(factRow("Buyers", (p.contacts||[]).length? ppl : "none published"));
+  const br=factRow("Buyers", buyersNode(p.contacts)); br.classList.add("f-buyers"); f.appendChild(br);
   const stack=el("div","chips"); (p.safety_stack||[]).forEach(s=>{ const ch=el("span","chip",s.vendor); ch.title=`${s.category}: ${s.evidence}`; stack.appendChild(ch); });
   f.appendChild(factRow("Current stack", (p.safety_stack||[]).length? stack : "not found"));
   if((p.procurement||[]).length){
@@ -649,7 +694,14 @@ function renderPipeline(ev){
     rb.append(icon("chevron","chev"), el("span","",a.display_name)); acct.append(rb);
     acct.append(el("div","sub2",`${a.state}${a.enrollment? " · "+fmtInt(a.enrollment)+" students":""}${p.website_domain? " · "+p.website_domain:""}`));
     const scoreTd=el("td","num"); scoreTd.append(el("b","",String(a.score.total)), el("span","tier "+a.score.tier,a.score.tier));
-    const buyer=el("td"); if(c){ buyer.append(el("div","",c.name), el("div","mini",c.title+(c.email? " · "+c.email:""))); } else buyer.append(el("span","mini","—"));
+    const buyer=el("td");
+    if(c){
+      buyer.append(el("div","",c.name), el("div","mini",c.title));
+      const ln=el("div","contact-line");
+      if(c.email) ln.append(el("span","",c.email)); else if(c.guessed_email) ln.append(el("span","guess",c.guessed_email));
+      const tag=emailTag(c); if(tag) ln.append(tag);
+      if(ln.childNodes.length) buyer.append(ln);
+    } else buyer.append(el("span","mini","—"));
     tr.append(el("td","mini",String(i+1)), acct, scoreTd, el("td","",a.wedge), buyer, el("td","",a.routed_to), el("td","num",money(a.award_amount)));
     const det=el("tr","detail"); det.hidden=true;
     const td=el("td"); td.colSpan=7;
@@ -712,6 +764,8 @@ function handle(ev){
       state.accounts[ev.id]?.el.classList.add("active"); setStatus(ev.id,"Planning research",true);
       log("research", "Researching "+state.accounts[ev.id]?.display_name); break;
     case "research_activity": onActivity(ev); break;
+    case "enrich_start": state.accounts[ev.id]?.el.classList.add("active"); setStatus(ev.id,"Finding contact details",true); break;
+    case "enrich_done": renderContacts(ev); break;
     case "research_done":
       renderProfile(ev.id, ev.profile, ev);
       log("research", `Done: ${state.accounts[ev.id]?.display_name}, ${ev.profile.contacts.length} buyers, ${ev.profile.sources.length} sources, ${ev.searches} searches`);
@@ -719,7 +773,9 @@ function handle(ev){
     case "research_error": setStatus(ev.id,"Research didn't finish for this account. The others continue.",false); log("research", ev.msg, "error"); break;
     case "meter":
       state.cost=ev.cost_usd; state.searches=ev.searches;
-      $("#k-cost").textContent="$"+ev.cost_usd.toFixed(2); $("#k-search").textContent=ev.searches; break;
+      $("#k-cost").textContent="$"+ev.cost_usd.toFixed(2); $("#k-search").textContent=ev.searches;
+      if(ev.apollo_credits) $("#k-apollo").textContent=` · ${ev.apollo_credits} Apollo credit${ev.apollo_credits===1?"":"s"}`;
+      break;
     case "scored": renderScore(ev); break;
     case "draft_start": state.accounts[ev.id]?.el.classList.add("drafting"); break;
     case "draft_delta": draftDelta(ev.id, ev.text); break;
@@ -757,7 +813,7 @@ function finish(ok, ev, stopped){
     const dollars=tierA.reduce((n,a)=>n+Number(a.award_amount||0),0);
     const s=(ev && ev.summary)||{};
     msg.append(el("b","",`${tierA.length} Tier A accounts ready for HubSpot`),
-      `${s.awards||state.awards} awards in, ${list.length} researched accounts out: ${moneyShort(dollars)} in Tier A grant money, ${state.contacts} named buyers, ${list.filter(a=>a.email).length} drafted emails. Took ${Math.round(s.seconds||0)}s and $${Number(s.cost_usd||state.cost||0).toFixed(2)} in AI costs.`);
+      `${s.awards||state.awards} awards in, ${list.length} researched accounts out: ${moneyShort(dollars)} in Tier A grant money, ${state.contacts} named buyers (${state.emails} with email), ${list.filter(a=>a.email).length} drafted emails. Took ${Math.round(s.seconds||0)}s and $${Number(s.cost_usd||state.cost||0).toFixed(2)} in AI costs.`);
     const acts=el("div","acts");
     const dl=el("a","btn primary","Download companies CSV"); dl.href="/api/export/companies.csv";
     const view=el("button","btn","See the pipeline"); view.type="button"; view.onclick=()=>{ showPane("pipeline"); $(".main .card").scrollIntoView({block:"start"}); };
@@ -843,7 +899,7 @@ async function loadStatus(){
   const pill=$("#keyPill");
   const live=document.querySelector('#modeSeg [data-mode="live"]'), rep=document.querySelector('#modeSeg [data-mode="replay"]');
   live.disabled=!status.has_key; rep.disabled=!status.replay_available;
-  if(status.has_key){ pill.textContent="Claude connected"; pill.className="pill live"; }
+  if(status.has_key){ pill.textContent = status.has_apollo ? "Claude + Apollo connected" : "Claude connected"; pill.className="pill live"; }
   else { pill.textContent="No API key, replay only"; pill.className="pill replay"; }
   if(!status.has_key && status.replay_available){ rep.click(); }
   const ban=$("#banner");

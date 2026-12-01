@@ -87,6 +87,7 @@ uvicorn demo_server:app --port 8000     # open http://localhost:8000
 | Reference data | 17,597 NCES districts joined (enrollment, schools, LEA ID) | `nces.py` (cached CSV) |
 | Entity resolution | auto matches vs. Claude-resolved vs. review queue, each with a reason | `match.py` core-name scoring + `claude-haiku-5-5` structured output |
 | Web research | per-account cards: live search queries, sources, extracted buyers / security stack / procurement / SVPP plan | `claude-sonnet-5-5` + `web_search_20260209` + strict `save_account_profile` tool |
+| Find contacts | each buyer gets an email source label (District website / Apollo, verified / Guessed format) and the district main line | `contacts.py`: NCES phone → published emails → Apollo People Enrichment → email-format guess |
 | Score & route | timing/fit/intent bar, tier, product wedge, owner (AE / partner / SDR) | `demo_engine.score_account` |
 | Draft outreach | email streams in token by token, grounded in the research | `claude-sonnet-5-5`, effort `low` |
 | CRM export | ranked table, **HubSpot companies CSV**, **contacts CSV**, copy-as-table, optional push | `demo_engine.company_row/contact_rows`, `push.py` |
@@ -121,9 +122,27 @@ companies and creates follow-up tasks directly via `push.py`.
 (`thinking-display-updates-2026-08-18`); if the API key's org rejects either beta, the engine
 logs a warning and degrades to plain requests instead of failing on stage.
 
+**Contact enrichment (`contacts.py`).** Emails come from four places, most trusted first:
+
+| Step | Source | Cost | In the HubSpot `Email` column? |
+|---|---|---|---|
+| 1 | District main phone and address from the NCES directory, for every matched district | free | n/a (company `Phone Number`) |
+| 2 | Emails and phones printed on the district's own staff/administration pages, read by Claude with `web_fetch` | Claude tokens | yes, `Email Source = District website` |
+| 3 | Apollo People Enrichment for named buyers without an email (last name must match), or Apollo's title search at the district domain when no buyer was named | 1 Apollo credit per person found, capped by `APOLLO_MAX_CREDITS` (default 15) | yes, `Email Source = Apollo`, with Apollo's `Email Status` |
+| 4 | Address built from the district's email format, learned from at least two published staff emails | free | **no**, goes in `Guessed Email` only |
+
+Set `APOLLO_API_KEY` in `.env` to turn step 3 on; without it the stage still runs steps 1, 2
+and 4. A rejected key or network failure logs a warning and the run continues without Apollo.
+Apollo person-level phone numbers are asynchronous (delivered to a webhook) and are not
+requested. *Verify on the first live run:* the Apollo REST details (base URL `api.apollo.io/api/v1`,
+`x-api-key` header, JSON bodies, `person`/`people` response keys) come from Apollo's connector
+definitions and prior knowledge, since Apollo's docs site wasn't reachable when this was built;
+any unexpected response shape is logged in the Activity panel.
+
 Tunables (env): `ENRICH_MODEL`, `DRAFT_MODEL`, `MATCH_ADJUDICATION_MODEL`,
 `RESEARCH_WORKERS` (parallel accounts, default 3), `RESEARCH_MAX_SEARCHES` (per account,
-default 6), `DEMO_SENDER_COMPANY` (name used in drafted emails).
+default 6), `DEMO_SENDER_COMPANY` (name used in drafted emails), `APOLLO_API_KEY`,
+`APOLLO_MAX_CREDITS` (per run, default 15).
 
 ## Pipeline stages
 

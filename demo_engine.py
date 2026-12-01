@@ -100,7 +100,7 @@ PROFILE_TOOL = {
         "additionalProperties": False,
         "required": ["website_domain", "entity_type", "city", "summary", "contacts",
                      "safety_stack", "incidents", "procurement", "grant_use_plan",
-                     "sources", "confidence"],
+                     "staff_email_examples", "sources", "confidence"],
         "properties": {
             "website_domain": {"type": ["string", "null"],
                                "description": "Official website domain, e.g. bisbeeschools.org"},
@@ -120,10 +120,22 @@ PROFILE_TOOL = {
                     "properties": {
                         "name": {"type": "string"},
                         "title": {"type": "string"},
-                        "email": {"type": ["string", "null"]},
-                        "phone": {"type": ["string", "null"]},
+                        "email": {"type": ["string", "null"],
+                                  "description": "Only if printed on a page you read; never constructed."},
+                        "phone": {"type": ["string", "null"],
+                                  "description": "Direct or office line as printed, else null."},
                         "source_url": {"type": "string"},
                     },
+                },
+            },
+            "staff_email_examples": {
+                "type": "array",
+                "description": "Up to 6 other staff name/email pairs printed on the district's own "
+                               "site (any role). Used only to learn the email format.",
+                "items": {
+                    "type": "object", "additionalProperties": False,
+                    "required": ["name", "email"],
+                    "properties": {"name": {"type": "string"}, "email": {"type": "string"}},
                 },
             },
             "safety_stack": {
@@ -194,6 +206,11 @@ management vendors) -- board agendas, bids and news often name them.
 4. Open or recent safety/security RFPs, bids, bonds or levies.
 5. Notable recent safety incidents (only if reported by credible news).
 
+For contacts, find the district's staff directory, administration or "contact us" page and \
+read it with web_fetch: public districts usually print the superintendent's and department \
+heads' work emails and phone numbers there. Copy emails and phones exactly as printed. Also \
+note a few other staff name/email pairs from the same site so the email format can be learned.
+
 Use several targeted searches; do not repeat near-identical queries. Never invent a person, \
 email, vendor or URL: every item must come from a page you actually saw, and leave a field \
 empty or null rather than guess. When done, call save_account_profile exactly once."""
@@ -247,6 +264,15 @@ KEY_ENV_NAMES = ("ANTHROPIC_API_KEY", "DEMO_ANTHROPIC_API_KEY")
 
 def api_key() -> str | None:
     return next((os.environ[n] for n in KEY_ENV_NAMES if os.environ.get(n)), None)
+
+
+def requests_errors() -> tuple:
+    import requests
+    return (requests.ConnectionError, requests.Timeout)
+
+
+def has_apollo_key() -> bool:
+    return bool(os.environ.get("APOLLO_API_KEY"))
 
 
 def has_api_key() -> bool:
@@ -337,17 +363,19 @@ def route(acct: dict, partners: dict) -> str:
 # --------------------------------------------------------------------------- HubSpot export
 
 COMPANY_COLUMNS = [
-    "Company name", "Company Domain Name", "City", "State/Region", "Country/Region",
-    "Industry", "Lifecycle Stage", "Description", "Grant Program", "Grant Amount",
+    "Company name", "Company Domain Name", "Phone Number", "Street Address", "City",
+    "State/Region", "Postal Code", "Country/Region", "Industry", "Lifecycle Stage", "Description", "Grant Program", "Grant Amount",
     "Signal Score", "Signal Tier", "Score Breakdown", "Product Wedge", "Why Now",
     "Routed To", "Student Enrollment", "Number of Schools", "NCES LEA ID",
     "Current Safety Stack", "Open Procurement", "Research Confidence", "Research Sources",
     "Outreach Draft",
 ]
 CONTACT_COLUMNS = [
-    "First Name", "Last Name", "Job Title", "Email", "Phone Number", "Company name",
-    "Company Domain Name", "State/Region", "Lifecycle Stage", "Lead Status", "Source URL",
+    "First Name", "Last Name", "Job Title", "Email", "Email Source", "Email Status",
+    "Guessed Email", "Phone Number", "LinkedIn URL", "Company name", "Company Domain Name",
+    "State/Region", "Lifecycle Stage", "Lead Status", "Source URL",
 ]
+EMAIL_SOURCE_LABELS = {"website": "District website", "apollo": "Apollo"}
 
 
 def company_row(a: dict) -> dict:
@@ -356,8 +384,11 @@ def company_row(a: dict) -> dict:
     return {
         "Company name": a["display_name"],
         "Company Domain Name": p.get("website_domain") or "",
-        "City": p.get("city") or a.get("city") or "",
+        "Phone Number": a.get("district_phone") or "",
+        "Street Address": (a.get("street") or "").title(),
+        "City": p.get("city") or (a.get("city") or "").title(),
         "State/Region": a["state"],
+        "Postal Code": a.get("zip") or "",
         "Country/Region": "United States",
         "Industry": "Primary/Secondary Education" if "school" in (p.get("entity_type") or "school").lower()
                     else "Government Administration",
@@ -391,8 +422,13 @@ def contact_rows(a: dict) -> list[dict]:
             "First Name": parts[0] if parts else "",
             "Last Name": " ".join(parts[1:]) if len(parts) > 1 else "",
             "Job Title": c.get("title") or "",
+            # Only published or Apollo-sourced addresses go in Email; a guess stays in its own column.
             "Email": c.get("email") or "",
-            "Phone Number": c.get("phone") or "",
+            "Email Source": EMAIL_SOURCE_LABELS.get(c.get("email_source"), ""),
+            "Email Status": c.get("email_status") or "",
+            "Guessed Email": c.get("guessed_email") or "",
+            "Phone Number": c.get("phone") or a.get("district_phone") or "",
+            "LinkedIn URL": c.get("linkedin_url") or "",
             "Company name": a["display_name"],
             "Company Domain Name": p.get("website_domain") or "",
             "State/Region": a["state"],
@@ -430,6 +466,7 @@ class Run:
         self._lock = threading.Lock()
         self._cost = 0.0
         self._searches = 0
+        self._apollo_credits = 0
         self._record = None
         self._research_cfg = 0
         self._stop = threading.Event()
@@ -464,7 +501,7 @@ class Run:
             self._cost += usd
             self._searches += searches
             cost, n = self._cost, self._searches
-        self.emit("meter", cost_usd=round(cost, 4), searches=n)
+        self.emit("meter", cost_usd=round(cost, 4), searches=n, apollo_credits=self._apollo_credits)
 
     def wait_events(self, start: int, timeout: float = 15.0) -> list[dict]:
         with self.cond:
@@ -537,6 +574,7 @@ class Run:
         resolved = self._stage_match(grantees, by_state)
         queue = self._select(resolved)
         self._stage_research(queue)
+        self._stage_enrich(queue)
         self._stage_score(queue)
         self._stage_draft(queue)
         self._stage_export(queue, resolved)
@@ -571,12 +609,14 @@ class Run:
     def _stage_reference(self, grantees: list[dict]) -> dict:
         self._stage("reference", "running")
         self.log("reference", "Loading the federal school district directory (NCES, via the Urban Institute)")
-        if not DISTRICTS_CSV.exists():
-            import nces
+        import nces
+        if not nces.cache_is_current():
+            self.log("reference", "Downloading district records with main phone numbers (one time, about a minute)")
             nces.main()
         by_state = match.load_districts_by_state()
         n = sum(len(v) for v in by_state.values())
-        self.log("reference", f"{n:,} districts across {len(by_state)} states, with enrollment and school counts")
+        self.log("reference", f"{n:,} districts across {len(by_state)} states, with enrollment, "
+                              f"school counts and main phone numbers")
         self._pause(0.6)
         self._stage("reference", "done", districts=n, states=len(by_state))
         return by_state
@@ -642,7 +682,9 @@ class Run:
         rec.update(method=method, reason=reason, leaid=district["leaid"],
                    district_name=district["district_name"], enrollment=district.get("enrollment"),
                    number_of_schools=district.get("number_of_schools"),
-                   city=district.get("city"), county=district.get("county_name"))
+                   city=district.get("city"), county=district.get("county_name"),
+                   district_phone=district.get("phone") or None,
+                   street=district.get("street") or None, zip=district.get("zip") or None)
 
     @staticmethod
     def _match_view(r: dict) -> dict:
@@ -663,7 +705,8 @@ class Run:
                 "award_amount": r["award_amount"], "leaid": r["leaid"],
                 "district_name": r["district_name"], "enrollment": r.get("enrollment"),
                 "number_of_schools": r.get("number_of_schools"), "city": r.get("city"),
-                "county": r.get("county"),
+                "county": r.get("county"), "district_phone": r.get("district_phone"),
+                "street": r.get("street"), "zip": r.get("zip"),
             })
         self.log("research", f"Researching the top {len(queue)} of {len(matched)} matched accounts, ranked "
                              f"by award size, then enrollment")
@@ -711,6 +754,7 @@ class Run:
         messages = [{"role": "user", "content": user}]
         tools = [
             {"type": "web_search_20260209", "name": "web_search", "max_uses": MAX_SEARCHES},
+            {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 3},
             PROFILE_TOOL,
         ]
         profile = None
@@ -810,7 +854,7 @@ class Run:
     @staticmethod
     def _clean_profile(p: dict) -> dict:
         p = dict(p)
-        for key in ("contacts", "safety_stack", "incidents", "procurement", "sources"):
+        for key in ("contacts", "safety_stack", "incidents", "procurement", "sources", "staff_email_examples"):
             p[key] = list(p.get(key) or [])
         p["contacts"] = p["contacts"][:3]
         p["sources"] = list(dict.fromkeys(s for s in p["sources"] if s.startswith("http")))
@@ -824,6 +868,47 @@ class Run:
             p["website_domain"] = _domain(p["website_domain"] if "//" in p["website_domain"]
                                           else "//" + p["website_domain"]).strip("/")
         return p
+
+    # --- enrich contacts ---------------------------------------------------------
+    def _stage_enrich(self, queue: list[dict]) -> None:
+        """District main line (NCES) -> emails printed on district sites (from research)
+        -> Apollo for missing buyer emails -> guessed emails from the district's format."""
+        import contacts
+        self._stage("enrich", "running")
+        apollo = contacts.apollo_from_env(log=lambda m, level="info": self.log("enrich", m, level))
+        if apollo:
+            self.log("enrich", f"Apollo fills missing work emails (up to {apollo.max_credits} credits this run)")
+        else:
+            self.log("enrich", "Apollo is not set up (no APOLLO_API_KEY): using published contacts and guessed formats only", "warn")
+        totals = {"buyers": 0, "website": 0, "apollo": 0, "guessed": 0, "with_email": 0, "credits": 0}
+        for a in queue:
+            self._check()
+            if not a.get("profile"):
+                continue
+            self.emit("enrich_start", id=a["id"])
+            try:
+                summary = contacts.enrich_account(a, apollo, lambda m: self.log("enrich", m))
+            except contacts.ApolloError as e:
+                self.log("enrich", f"{e}. Continuing without Apollo.", "warn")
+                apollo = None
+                summary = contacts.enrich_account(a, None, lambda m: self.log("enrich", m))
+            except requests_errors() as e:
+                self.log("enrich", f"Couldn't reach Apollo ({type(e).__name__}). Continuing without it.", "warn")
+                apollo = None
+                summary = contacts.enrich_account(a, None, lambda m: self.log("enrich", m))
+            for k in totals:
+                totals[k] += summary[k]
+            if summary["credits"]:
+                with self._lock:
+                    self._apollo_credits += summary["credits"]
+                self.add_cost(0)
+            self.emit("enrich_done", id=a["id"], contacts=a["profile"]["contacts"],
+                      district_phone=a.get("district_phone"), summary=summary)
+            self.log("enrich", f"{a['display_name']}: {summary['with_email']} of {summary['buyers']} buyers with email"
+                               + (f" ({summary['apollo']} from Apollo)" if summary["apollo"] else "")
+                               + (f", {summary['guessed']} guessed" if summary["guessed"] else ""))
+            self._pause(0.2)
+        self._stage("enrich", "done", **totals)
 
     # --- score -----------------------------------------------------------------
     def _stage_score(self, queue: list[dict]) -> None:

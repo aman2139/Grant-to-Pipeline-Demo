@@ -46,6 +46,7 @@ def status() -> dict:
     return {
         "has_key": engine.has_api_key(),
         "has_hubspot": bool(os.environ.get("HUBSPOT_TOKEN")),
+        "has_apollo": engine.has_apollo_key(),
         "replay_available": bool(src),
         "replay_source": src.name if src else None,
         "running": bool(run and not run.finished),

@@ -53,8 +53,16 @@ def fetch_state(fips: int) -> list[dict]:
     return rows
 
 
+def cache_is_current() -> bool:
+    """A cache written before phone/address were added is refetched once."""
+    if not DISTRICTS_CSV.exists():
+        return False
+    with open(DISTRICTS_CSV, newline="") as f:
+        return "phone" in (csv.DictReader(f).fieldnames or [])
+
+
 def main() -> None:
-    if DISTRICTS_CSV.exists():
+    if cache_is_current():
         print(f"{DISTRICTS_CSV} already cached, skipping fetch")
         return
 
@@ -78,6 +86,9 @@ def main() -> None:
                 "city": d.get("city_location"),
                 "enrollment": d.get("enrollment"),
                 "number_of_schools": d.get("number_of_schools"),
+                "phone": d.get("phone"),
+                "street": d.get("street_location"),
+                "zip": d.get("zip_location"),
             })
 
     DATA_DIR.mkdir(exist_ok=True)
