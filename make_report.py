@@ -1,6 +1,8 @@
 """Turn a recorded demo run into a self-contained, shareable results page.
 
-    python3 make_report.py data/runs/sample_run.jsonl report.html
+    python3 make_report.py data/runs/sample_run.jsonl report.html [--fragment]
+
+--fragment omits the <html>/<head> wrapper (for hosts that add their own).
 """
 import json
 import sys
@@ -42,7 +44,12 @@ def main() -> None:
         "warnings": warnings,
     }
     tpl = (Path(__file__).parent / "static" / "report_template.html").read_text()
-    out.write_text(tpl.replace("__DATA__", json.dumps(data).replace("</", "<\\/")))
+    page = tpl.replace("__DATA__", json.dumps(data).replace("</", "<\\/"))
+    if "--fragment" not in sys.argv:   # default: a full document you can double-click open
+        page = ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                '</head><body style="margin:0">\n' + page + "\n</body></html>\n")
+    out.write_text(page)
     print(f"wrote {out} ({out.stat().st_size // 1024} KB), {len(accounts)} accounts")
 
 
