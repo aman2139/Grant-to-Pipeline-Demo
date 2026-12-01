@@ -22,6 +22,7 @@ import io
 import json
 import os
 import re
+import shutil
 import threading
 import time
 import traceback
@@ -42,6 +43,7 @@ PARTNERS_CSV = DATA_DIR / "partners.csv"
 RUNS_DIR = DATA_DIR / "runs"
 LAST_RUN = RUNS_DIR / "last_run.jsonl"
 SAMPLE_RUN = RUNS_DIR / "sample_run.jsonl"   # committed fallback recording
+ARCHIVE_DIR = RUNS_DIR / "archive"           # one file per complete live run
 
 RESEARCH_MODEL = os.environ.get("ENRICH_MODEL", "claude-sonnet-5-5")
 DRAFT_MODEL = os.environ.get("DRAFT_MODEL", "claude-sonnet-5-5")
@@ -547,6 +549,10 @@ class Run:
                     tmp.unlink(missing_ok=True)   # a partial run must not replace the saved replay
                     raise
                 tmp.replace(LAST_RUN)
+                # keep every complete live run, named by when it finished, so earlier runs
+                # can be shown or turned into a report later (make_report.py <file>)
+                ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+                shutil.copy(LAST_RUN, ARCHIVE_DIR / time.strftime("run_%Y-%m-%d_%H%M%S.jsonl"))
         except Stopped:
             with self._lock:
                 cost = self._cost

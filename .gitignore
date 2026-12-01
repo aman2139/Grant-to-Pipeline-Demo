@@ -15,3 +15,4 @@ data/llm_log.csv
 # demo recordings: last_run is local; copy a good one to data/runs/sample_run.jsonl to commit it
 data/runs/last_run.jsonl
 data/runs/recording.jsonl
+data/runs/archive/
