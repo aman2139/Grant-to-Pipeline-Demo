@@ -96,6 +96,19 @@ uvicorn demo_server:app --port 8000     # open http://localhost:8000
 the last live run event-for-event with no API calls -- the safety net for bad conference
 Wi-Fi. Every live run is recorded to `data/runs/last_run.jsonl`; copy a good one to
 `data/runs/sample_run.jsonl` and commit it so replay works on a fresh clone too.
+*Stop* (or Esc) ends a run within about a second: open Claude streams are closed, and a
+stopped run is never saved, so Replay keeps the last complete run. In the headless
+`python demo_engine.py 5`, Ctrl+C does the same.
+
+| Key | Action |
+|---|---|
+| `R` | Run the pipeline (or run again) |
+| `Esc` | Stop the run |
+| `1`–`4` | Awards / Matching / Research / Pipeline |
+| `F` | Follow live on/off |
+| `M` | Switch Live / Replay |
+| `P` | Present mode (20% larger, for projectors) |
+| `?` | Show the shortcut list |
 
 **Getting it into HubSpot:** download both CSVs, then Contacts → Import → *Multiple files
 with associations*, common column `Company Domain Name`. Standard columns auto-map; for the

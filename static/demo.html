@@ -45,6 +45,7 @@
   --material:rgba(22,22,24,.72); color-scheme:dark}
 
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--label);font:15px/1.47 var(--f-text);-webkit-font-smoothing:antialiased}
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -260,6 +261,16 @@ body.running .hero{display:none}
   .tabs .sp{margin-left:0}
   .brand{width:100%}
 }
+.btn.danger{color:var(--red)}
+.btn.keys-btn{width:31px;padding:7px 0;justify-content:center;color:var(--label2)}
+kbd{display:inline-block;min-width:24px;padding:2px 7px;border-radius:6px;background:var(--fill);box-shadow:inset 0 -1px 0 var(--sep);font:600 12px/1.4 var(--f-text);text-align:center;color:var(--label)}
+dialog#keys{border:0;border-radius:var(--r-lg);padding:24px;width:min(420px,calc(100vw - 32px));background:var(--surface);color:var(--label);box-shadow:0 24px 60px rgba(0,0,0,.28)}
+dialog#keys::backdrop{background:rgba(0,0,0,.32)}
+dialog#keys h2{margin:0 0 16px;font:600 20px/1.2 var(--f-display);letter-spacing:-.01em}
+.keylist{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 16px;margin:0 0 20px;align-items:center;font-size:15px}
+.keylist dt{white-space:nowrap;color:var(--label2)} .keylist dd{margin:0}
+dialog#keys form{display:flex;justify-content:flex-end}
+@media (max-width:640px){ .btn.keys-btn{display:none} }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -276,8 +287,10 @@ body.running .hero{display:none}
       <label class="pick" for="topN">Accounts
         <select id="topN"><option>3</option><option selected>5</option><option>8</option><option>12</option></select>
       </label>
-      <button type="button" class="btn" id="presentBtn" aria-pressed="false" title="Larger text for projectors">Present</button>
-      <button type="button" class="btn primary" id="runBtn">Run pipeline</button>
+      <button type="button" class="btn" id="presentBtn" aria-pressed="false" aria-keyshortcuts="P" title="Larger text for projectors (P)">Present</button>
+      <button type="button" class="btn keys-btn" id="keysBtn" aria-label="Keyboard shortcuts" aria-keyshortcuts="Shift+Slash" title="Keyboard shortcuts (?)">?</button>
+      <button type="button" class="btn danger" id="stopBtn" hidden aria-keyshortcuts="Escape" title="Stop the run (Esc)">Stop</button>
+      <button type="button" class="btn primary" id="runBtn" aria-keyshortcuts="R" title="Run the pipeline (R)">Run pipeline</button>
     </div>
   </div>
 </header>
@@ -365,6 +378,19 @@ body.running .hero{display:none}
   </div>
 </main>
 <div class="toast" id="toast" role="status"></div>
+<dialog id="keys" aria-labelledby="keysTitle">
+  <h2 id="keysTitle">Keyboard shortcuts</h2>
+  <dl class="keylist">
+    <dt><kbd>R</kbd></dt><dd>Run the pipeline, or run it again</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Stop the run</dd>
+    <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Awards, Matching, Research, Pipeline</dd>
+    <dt><kbd>F</kbd></dt><dd>Turn Follow live on or off</dd>
+    <dt><kbd>M</kbd></dt><dd>Switch between Live and Replay</dd>
+    <dt><kbd>P</kbd></dt><dd>Present mode (larger text)</dd>
+    <dt><kbd>?</kbd></dt><dd>Show this list</dd>
+  </dl>
+  <form method="dialog"><button class="btn primary" type="submit">Done</button></form>
+</dialog>
 
 <script>
 const STAGES = [
@@ -700,12 +726,25 @@ function handle(ev){
     case "draft_done": draftDone(ev.id, ev.email); log("draft","Email drafted: "+state.accounts[ev.id]?.display_name); break;
     case "done": renderPipeline(ev); finish(true, ev); break;
     case "error": log("error", ev.msg, "error"); finish(false, ev); break;
+    case "stopped": log("export", "Stopped by presenter"); finish(false, ev, true); break;
   }
 }
 
-function finish(ok, ev){
+function finish(ok, ev, stopped){
   clearInterval(tick); tick=null;
   document.body.classList.remove("running");
+  const sb=$("#stopBtn"); sb.hidden=true; sb.disabled=false; sb.textContent="Stop";
+  if(stopped){
+    const rb=$("#runBtn"); rb.disabled=false; rb.textContent="Run pipeline"; rb.className="btn primary";
+    if(es){ es.close(); es=null; }
+    const ban=$("#banner"); ban.innerHTML="";
+    const msg=el("div","msg");
+    if(mode==="replay") msg.append(el("b","","Replay stopped"), "Press R or Run pipeline to play it again from the start.");
+    else msg.append(el("b","",`Run stopped after ${Math.round((ev && ev.seconds) || 0)}s`),
+      `$${Number((ev && ev.cost_usd) || state.cost || 0).toFixed(2)} of AI was used. Nothing from this run was saved, so Replay still shows your last complete run.`);
+    ban.append(msg); ban.className="banner on";
+    return;
+  }
   // The finished result is the hero now; starting over becomes the quiet option.
   const rb=$("#runBtn"); rb.disabled=false; rb.textContent="Run again"; rb.className="btn";
   if(es){ es.close(); es=null; }
@@ -741,6 +780,7 @@ async function start(){
   const r = await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({mode, top_n:Number($("#topN").value), speed: 1})});
   if(!r.ok){ const j=await r.json(); document.body.classList.remove("running"); toast(j.detail||"Could not start the run"); $("#runBtn").disabled=false; $("#runBtn").textContent="Run pipeline"; return; }
+  $("#stopBtn").hidden=false;
   runStart=Date.now();
   tick=setInterval(()=>{ const s=(Date.now()-runStart)/1000; $("#k-time").textContent = s<60? s.toFixed(0)+"s" : Math.floor(s/60)+"m "+String(Math.floor(s%60)).padStart(2,"0")+"s"; },250);
   lastI = -1; connect();
@@ -754,6 +794,35 @@ function connect(){
   es.onerror = ()=>{ if(es){ es.close(); es=null; } if(tick) setTimeout(connect, 1000); };
 }
 $("#runBtn").onclick=start;
+async function stopRun(){
+  const sb=$("#stopBtn");
+  if(sb.hidden || sb.disabled) return;
+  sb.disabled=true; sb.textContent="Stopping…";
+  try{ await fetch("/api/stop",{method:"POST"}); }
+  catch(e){ sb.disabled=false; sb.textContent="Stop"; toast("Couldn't reach the server to stop the run"); }
+}
+$("#stopBtn").onclick=stopRun;
+
+/* keyboard shortcuts: single keys, ignored while typing or with modifier keys held */
+$("#keysBtn").onclick=()=>$("#keys").showModal();
+document.addEventListener("keydown", e=>{
+  if(e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  const t=e.target;
+  if(t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
+  if($("#keys").open) return;                     // the dialog handles its own keys (Esc closes it)
+  const k=e.key;
+  const act = {
+    "r": ()=>{ if(!$("#runBtn").disabled) start(); },
+    "escape": stopRun,
+    "1": ()=>showPane("awards"), "2": ()=>showPane("match"), "3": ()=>showPane("research"), "4": ()=>showPane("pipeline"),
+    "f": ()=>{ const f=$("#follow"); f.checked=!f.checked; toast(f.checked ? "Follow live on" : "Follow live off"); },
+    "m": ()=>{ const other=document.querySelector(`#modeSeg button:not(.on)`); if(other && !other.disabled && !document.body.classList.contains("running")) other.click(); },
+    "p": ()=>setPresent(!document.documentElement.classList.contains("present")),
+    "?": ()=>$("#keys").showModal(),
+  }[k.toLowerCase()];
+  if(!act) return;
+  e.preventDefault(); act();
+});
 function setPresent(on){
   document.documentElement.classList.toggle("present", on);
   $("#presentBtn").setAttribute("aria-pressed", String(on));

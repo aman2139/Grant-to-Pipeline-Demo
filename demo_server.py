@@ -6,6 +6,7 @@ Endpoints:
     GET  /                       the demo page (static/demo.html)
     GET  /api/status             key present? recorded run available? run in progress?
     POST /api/run                {"mode": "live"|"replay", "top_n": 5, "speed": 1.0}
+    POST /api/stop               stop the current run (open Claude streams close; replay not overwritten)
     GET  /api/events?since=N     SSE stream of run events from index N
     GET  /api/export/{kind}.csv  kind = companies | contacts (HubSpot import format)
     POST /api/push               push the finished accounts to HubSpot (needs HUBSPOT_TOKEN)
@@ -67,6 +68,15 @@ def run(req: RunRequest) -> dict:
     except RuntimeError as e:
         raise HTTPException(409, str(e))
     return {"ok": True}
+
+
+@app.post("/api/stop")
+def stop() -> dict:
+    run = engine.current_run()
+    if not run or run.finished:
+        return {"ok": True, "running": False}
+    run.stop()
+    return {"ok": True, "running": True}
 
 
 @app.get("/api/events")

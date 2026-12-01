@@ -413,6 +413,10 @@ def to_csv(rows: list[dict], columns: list[str]) -> str:
 
 # --------------------------------------------------------------------------- the run
 
+class Stopped(Exception):
+    """Raised inside the run when the presenter presses Stop."""
+
+
 class Run:
     def __init__(self, mode: str = "live", top_n: int = 5, replay_speed: float = 1.0):
         self.mode = mode
@@ -428,6 +432,18 @@ class Run:
         self._searches = 0
         self._record = None
         self._research_cfg = 0
+        self._stop = threading.Event()
+
+    # --- stop ------------------------------------------------------------
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _check(self) -> None:
+        """Called between stages and inside every streaming loop. Raising inside a
+        `with ...stream()` block closes that HTTP stream, so a stop takes effect
+        at the next event rather than after the current Claude call finishes."""
+        if self._stop.is_set():
+            raise Stopped()
 
     # --- event log -------------------------------------------------------
     def emit(self, type_: str, **data) -> None:
@@ -466,11 +482,20 @@ class Run:
             else:
                 RUNS_DIR.mkdir(parents=True, exist_ok=True)
                 tmp = RUNS_DIR / "recording.jsonl"
-                with open(tmp, "w") as rec:
-                    self._record = rec
-                    self._live()
+                try:
+                    with open(tmp, "w") as rec:
+                        self._record = rec
+                        self._live()
+                        self._record = None
+                except Stopped:
                     self._record = None
+                    tmp.unlink(missing_ok=True)   # a partial run must not replace the saved replay
+                    raise
                 tmp.replace(LAST_RUN)
+        except Stopped:
+            with self._lock:
+                cost = self._cost
+            self.emit("stopped", seconds=round(time.time() - self.started, 1), cost_usd=round(cost, 3))
         except Exception as e:  # surface any failure on screen rather than hanging the UI
             traceback.print_exc()
             self.emit("error", msg=f"{type(e).__name__}: {e}")
@@ -491,7 +516,8 @@ class Run:
             if ev["type"] == "run":
                 continue
             gap = max(0.0, ev["t"] - prev_t) / self.replay_speed
-            time.sleep(min(gap, 2.5))      # compress long silent gaps
+            if self._stop.wait(min(gap, 2.5)):   # compress long silent gaps; wake early on Stop
+                raise Stopped()
             prev_t = ev["t"]
             data = {k: v for k, v in ev.items() if k not in ("i", "t", "type")}
             self.emit(ev["type"], **data)
@@ -516,7 +542,13 @@ class Run:
         self._stage_export(queue, resolved)
 
     def _stage(self, stage: str, status: str, **summary) -> None:
+        self._check()
         self.emit("stage", stage=stage, status=status, summary=summary)
+
+    def _pause(self, seconds: float) -> None:
+        """Presentation pacing that still responds to Stop immediately."""
+        if self._stop.wait(seconds):
+            raise Stopped()
 
     def _stage_ingest(self) -> list[dict]:
         self._stage("ingest", "running")
@@ -531,7 +563,7 @@ class Run:
         self.log("ingest", f"{len(grantees)} awards, ${total:,} in total, matching the PDF's own summary page")
         for i in range(0, len(grantees), 24):     # stream the table in so it visibly fills
             self.emit("awards", rows=grantees[i:i + 24])
-            time.sleep(0.12)
+            self._pause(0.12)
         self._stage("ingest", "done", awards=len(grantees), total=total,
                     states=len({g["state"] for g in grantees}))
         return grantees
@@ -545,7 +577,7 @@ class Run:
         by_state = match.load_districts_by_state()
         n = sum(len(v) for v in by_state.values())
         self.log("reference", f"{n:,} districts across {len(by_state)} states, with enrollment and school counts")
-        time.sleep(0.6)
+        self._pause(0.6)
         self._stage("reference", "done", districts=n, states=len(by_state))
         return by_state
 
@@ -570,10 +602,11 @@ class Run:
         auto = [r for r in resolved if r["decision"] == "auto"]
         for i in range(0, len(auto), 20):
             self.emit("matches", rows=[self._match_view(r) for r in auto[i:i + 20]])
-            time.sleep(0.08)
+            self._pause(0.08)
         self.log("match", f"{len(auto)} matched by name; {len(to_adjudicate)} unclear ones sent to Claude")
 
         def adjudicate(rec):
+            self._check()
             chosen, reason = match.adjudicate_with_claude(
                 self.client, rec["recipient"], rec["state"], rec["candidates"])
             return rec, chosen, reason
@@ -583,6 +616,8 @@ class Run:
             for fut in as_completed(futures):
                 try:
                     rec, chosen, reason = fut.result()
+                except Stopped:
+                    continue
                 except Exception as e:
                     rec, chosen, reason = None, None, str(e)
                 if rec is None:
@@ -592,6 +627,7 @@ class Run:
                 else:
                     rec["method"], rec["reason"] = "claude_reject", reason
                 self.emit("matches", rows=[self._match_view(rec)])
+        self._check()
         self.add_cost(len(to_adjudicate) * 0.0004)   # ~600 in / 80 out tokens on Haiku
 
         review = [r for r in resolved if r.get("method") == "review"]
@@ -644,10 +680,13 @@ class Run:
                 a = futures[fut]
                 try:
                     fut.result()
+                except Stopped:
+                    continue
                 except Exception as e:
                     traceback.print_exc()
                     a["profile"] = None
                     self.emit("research_error", id=a["id"], msg=f"{type(e).__name__}: {e}")
+        self._check()
         ok = [a for a in queue if a.get("profile")]
         self._stage("research", "done", researched=len(ok),
                     contacts=sum(len(a["profile"]["contacts"]) for a in ok),
@@ -656,6 +695,7 @@ class Run:
     def _research_one(self, a: dict) -> None:
         import anthropic
         aid = a["id"]
+        self._check()
         started = time.time()
         self.emit("research_start", id=aid)
         enrollment = _to_int(a.get("enrollment"))
@@ -735,6 +775,7 @@ class Run:
     def _consume_research_stream(self, aid: str, stream) -> None:
         note_buf = ""
         for ev in stream:
+            self._check()
             et = getattr(ev, "type", "")
             if et == "content_block_start":
                 cb = ev.content_block
@@ -798,7 +839,7 @@ class Run:
             a["why_now"] = "; ".join(top)
             self.emit("scored", id=a["id"], score=a["score"], wedge=a["wedge"],
                       wedge_reason=a["wedge_reason"], routed_to=a["routed_to"], why_now=a["why_now"])
-            time.sleep(0.35)
+            self._pause(0.35)
         scored = [a for a in queue if a.get("score")]
         self._stage("score", "done", tier_a=sum(a["score"]["tier"] == "A" for a in scored),
                     avg=round(sum(a["score"]["total"] for a in scored) / max(len(scored), 1), 1))
@@ -812,12 +853,16 @@ class Run:
             for fut in as_completed([pool.submit(self._draft_one, a) for a in ready]):
                 try:
                     fut.result()
+                except Stopped:
+                    continue
                 except Exception as e:
                     traceback.print_exc()
                     self.log("draft", f"draft failed: {e}", level="warn")
+        self._check()
         self._stage("draft", "done", drafted=sum(1 for a in ready if a.get("email")))
 
     def _draft_one(self, a: dict) -> None:
+        self._check()
         p = a["profile"]
         contact = p["contacts"][0] if p["contacts"] else None
         brief = {
@@ -844,6 +889,7 @@ class Run:
             messages=[{"role": "user", "content": prompt}], **extra,
         ) as stream:
             for chunk in stream.text_stream:
+                self._check()
                 text += chunk
                 self.emit("draft_delta", id=a["id"], text=chunk)
             msg = stream.get_final_message()
@@ -859,7 +905,7 @@ class Run:
         companies = [company_row(a) for a in final]
         contacts = [c for a in final for c in contact_rows(a)]
         self.log("export", f"{len(companies)} companies and {len(contacts)} contacts formatted for HubSpot import")
-        time.sleep(0.4)
+        self._pause(0.4)
         self._stage("export", "done", companies=len(companies), contacts=len(contacts))
         matched = sum(1 for r in resolved if r.get("leaid"))
         with self._lock:
@@ -906,7 +952,13 @@ def main() -> None:
     run = start_run("live", top_n)
     i = 0
     while True:
-        for ev in run.wait_events(i, 5.0):
+        try:
+            batch = run.wait_events(i, 5.0)
+        except KeyboardInterrupt:
+            print("\nStopping (closing open Claude requests)...", flush=True)
+            run.stop()
+            continue
+        for ev in batch:
             i += 1
             if ev["type"] == "log":
                 print(f"{ev['t']:7.1f}s  {ev['stage']:<9} {ev['msg']}", flush=True)
@@ -915,6 +967,8 @@ def main() -> None:
                 print(f"{ev['t']:7.1f}s  {ev['type']:<15} {ev.get('id', '')} {extra}", flush=True)
             elif ev["type"] == "done":
                 print("summary:", json.dumps(ev["summary"]), flush=True)
+            elif ev["type"] == "stopped":
+                print(f"stopped after {ev['seconds']}s, ${ev['cost_usd']} spent; saved replay left unchanged", flush=True)
         if run.finished and i >= len(run.events):
             break
     if not run.accounts:
