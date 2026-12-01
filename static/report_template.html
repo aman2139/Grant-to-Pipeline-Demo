@@ -4,28 +4,28 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
 /* Editorial Apple layout: one reading column on a tinted gray ground, grouped white surfaces,
-   SF type scale (13 / 15 / 17 / 22 / 28 / 48), color only for meaning
-   (blue = action, orange = Claude's work, green = good). */
+   SF type scale (13 / 15 / 17 / 20 / 28 / 48), color only for meaning
+   (blue = action, orange = Claude's work, green = good). Every text token passes WCAG AA. */
 :root{
   --bg:#f5f5f7; --surface:#ffffff; --fill:rgba(118,118,128,.12); --fill2:rgba(118,118,128,.07);
-  --sep:rgba(60,60,67,.14); --ink:#1d1d1f; --muted:rgba(60,60,67,.66); --faint:rgba(60,60,67,.42);
-  --accent:#0071e3; --ai:#b25000; --ai-tint:rgba(255,149,0,.14); --ok:#1f8a3b; --ok-tint:rgba(52,199,89,.14);
-  --warn:#8a6100; --warn-tint:rgba(255,204,0,.18);
-  --timing:#ff9500; --fit:#0071e3; --intent:#34c759;
+  --sep:rgba(60,60,67,.14); --ink:#1d1d1f; --muted:rgba(60,60,67,.80); --faint:rgba(60,60,67,.72);
+  --accent:#0066cc; --btn:#0066cc; --ai:#a34a00; --ai-tint:rgba(255,149,0,.14); --ok:#1a7a33; --ok-tint:rgba(52,199,89,.14);
+  --warn:#7a5600; --warn-tint:rgba(255,204,0,.18);
+  --timing:#ff9500; --fit:#0066cc; --intent:#34c759;
   --f-display:-apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, "Segoe UI", system-ui, sans-serif;
   --f-body:-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", system-ui, sans-serif;
   --f-mono:ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#000000; --surface:#1c1c1e; --fill:rgba(118,118,128,.24); --fill2:rgba(118,118,128,.14);
-  --sep:rgba(84,84,88,.6); --ink:#f5f5f7; --muted:rgba(235,235,245,.62); --faint:rgba(235,235,245,.36);
-  --accent:#2997ff; --ai:#ff9f0a; --ai-tint:rgba(255,159,10,.16); --ok:#30d158; --ok-tint:rgba(48,209,88,.16);
+  --sep:rgba(84,84,88,.6); --ink:#f5f5f7; --muted:rgba(235,235,245,.70); --faint:rgba(235,235,245,.56);
+  --accent:#4aa8ff; --btn:#0066cc; --ai:#ff9f0a; --ai-tint:rgba(255,159,10,.16); --ok:#30d158; --ok-tint:rgba(48,209,88,.16);
   --warn:#ffd60a; --warn-tint:rgba(255,214,10,.14);
   --timing:#ff9f0a; --fit:#2997ff; --intent:#30d158; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#000000; --surface:#1c1c1e; --fill:rgba(118,118,128,.24); --fill2:rgba(118,118,128,.14);
-  --sep:rgba(84,84,88,.6); --ink:#f5f5f7; --muted:rgba(235,235,245,.62); --faint:rgba(235,235,245,.36);
-  --accent:#2997ff; --ai:#ff9f0a; --ai-tint:rgba(255,159,10,.16); --ok:#30d158; --ok-tint:rgba(48,209,88,.16);
+  --sep:rgba(84,84,88,.6); --ink:#f5f5f7; --muted:rgba(235,235,245,.70); --faint:rgba(235,235,245,.56);
+  --accent:#4aa8ff; --btn:#0066cc; --ai:#ff9f0a; --ai-tint:rgba(255,159,10,.16); --ok:#30d158; --ok-tint:rgba(48,209,88,.16);
   --warn:#ffd60a; --warn-tint:rgba(255,214,10,.14);
   --timing:#ff9f0a; --fit:#2997ff; --intent:#30d158; color-scheme:dark}
 
@@ -36,14 +36,14 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance}
 h1{font-size:clamp(34px,6vw,48px);line-height:1.08;font-weight:700;letter-spacing:-.025em}
 h2{font-size:28px;line-height:1.14;font-weight:700;letter-spacing:-.02em}
 h3{font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.012em}
-a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
-.eyebrow{font-size:15px;font-weight:600;color:var(--ai)}
+a{color:var(--accent);text-decoration:none;text-underline-offset:3px} a:hover{text-decoration:underline}
+::selection{background:color-mix(in srgb, var(--accent) 22%, transparent)}
 .lede{color:var(--muted);max-width:60ch;margin:0;font-size:19px;line-height:1.42;text-wrap:pretty}
 .num{font-variant-numeric:tabular-nums}
 .mono{font-family:var(--f-mono);font-size:13px}
 .muted{color:var(--muted)}
 button{font:inherit;cursor:pointer}
-:focus-visible{outline:3px solid color-mix(in srgb, var(--accent) 35%, transparent);outline-offset:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 header{display:flex;flex-direction:column;gap:14px}
 .meta{display:flex;flex-wrap:wrap;gap:6px 24px;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
@@ -59,38 +59,49 @@ header{display:flex;flex-direction:column;gap:14px}
 .f-bar{height:100%;background:var(--accent);border-radius:3px;min-width:4px}
 .f-bar.ai{background:var(--ai)}
 .f-row .v{font:600 28px/1 var(--f-display);letter-spacing:-.02em;text-align:right;font-variant-numeric:tabular-nums}
-.f-note{color:var(--faint);font-size:13px;padding:4px 0 12px}
+.f-note{color:var(--muted);font-size:13px;padding:4px 0 12px}
 
 section{display:flex;flex-direction:column;gap:20px}
 .sec-h{display:flex;flex-direction:column;gap:8px}
 
+/* ranked summary */
+.ranked{background:var(--surface);border-radius:18px;padding:4px 24px}
+.ranked a.rk{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 16px;align-items:baseline;padding:14px 0;border-bottom:.5px solid var(--sep);color:var(--ink)}
+.ranked a.rk:last-child{border-bottom:0}
+.ranked a.rk:hover{text-decoration:none}
+.ranked a.rk:hover .nm{color:var(--accent)}
+.rk .n{font:600 15px var(--f-display);color:var(--muted);font-variant-numeric:tabular-nums}
+.rk .nm{font-weight:600;font-size:16px}
+.rk .ln{grid-column:2;font-size:14px;color:var(--muted)}
+.rk .sc{grid-row:1 / span 2;grid-column:3;text-align:right;font:600 22px/1.1 var(--f-display);font-variant-numeric:tabular-nums}
+.rk .sc small{display:block;font:600 13px var(--f-body)}
+
 /* Claude's matching calls: one grouped list */
 .decisions{background:var(--surface);border-radius:18px;padding:0 24px}
-.dec{display:grid;grid-template-columns:124px minmax(0,1fr);column-gap:16px;row-gap:2px;padding:14px 0;border-bottom:.5px solid var(--sep)}
+.dec{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:16px;row-gap:2px;padding:14px 0;border-bottom:.5px solid var(--sep)}
 .dec:last-child{border-bottom:0}
 .dec > :not(.tag){grid-column:2}
-.dec .tag{grid-row:1 / span 3;align-self:start}
+.dec .tag{grid-row:1 / span 3;align-self:start;margin-top:2px}
 .dec .who{font-weight:600;font-size:15px}
 .dec .to{font-size:14px;color:var(--muted)}
-.dec .why{font-size:14px}
-.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:6px;width:max-content}
+.dec .reason{font-size:14px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:6px;width:max-content;min-width:72px;text-align:center}
 .tag.yes{color:var(--ok);background:var(--ok-tint)} .tag.no{color:var(--warn);background:var(--warn-tint)}
 
 /* dossiers */
-.dossier{background:var(--surface);border-radius:22px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);overflow:hidden}
+.dossier{background:var(--surface);border-radius:22px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);overflow:hidden;scroll-margin-top:24px}
 .d-head{grid-column:1/-1;display:flex;gap:16px;align-items:flex-start;padding:24px 28px 18px;flex-wrap:wrap}
-.rank{font:600 15px/1.6 var(--f-display);color:var(--faint);font-variant-numeric:tabular-nums}
+.rank{font:600 15px/1.6 var(--f-display);color:var(--muted);font-variant-numeric:tabular-nums}
 .d-title{flex:1;min-width:240px;display:flex;flex-direction:column;gap:4px}
 .d-sub{color:var(--muted);font-size:14px}
 .d-sub b{color:var(--ink);font-weight:600}
 .d-score{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:180px}
 .big{font:700 48px/1 var(--f-display);letter-spacing:-.03em}
-.tier{font-size:13px;font-weight:600;margin-left:8px;vertical-align:14px}
+.tier{font-size:15px;font-weight:600;margin-left:8px}
 .tier.A{color:var(--ok)} .tier.B{color:var(--accent)} .tier.C{color:var(--muted)}
 .sbar{display:flex;width:180px;height:5px;border-radius:3px;background:var(--fill);overflow:hidden}
 .sbar i{display:block;height:100%}
 .slegend{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.slegend b{font-weight:600}
 .d-left{padding:0 28px 24px;display:flex;flex-direction:column;min-width:0}
 .d-right{padding:0 28px 24px 0;display:flex;flex-direction:column;gap:10px;min-width:0}
 .kv{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;font-size:15px;padding:11px 0;border-top:.5px solid var(--sep)}
@@ -99,34 +110,44 @@ section{display:flex;flex-direction:column;gap:20px}
 .person span{color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{font-size:13px;background:var(--fill);border-radius:7px;padding:2px 9px}
-.queries{display:flex;flex-direction:column;gap:3px}
-.q{font:13px/1.5 var(--f-mono);color:var(--muted)}
 .why{margin:0;padding-left:18px} .why li{margin:2px 0;font-size:14px}
+.kv > div,.dec .reason,.rk .ln,.email{text-wrap:pretty}
 .pts{font-weight:600;font-variant-numeric:tabular-nums}
-.email{background:var(--bg);border-radius:14px;padding:18px 20px;white-space:pre-wrap;font-size:15px;line-height:1.6}
+details.more{border-top:.5px solid var(--sep);padding:11px 0 0;font-size:14px;color:var(--muted)}
+details.more summary{cursor:pointer;color:var(--accent);list-style:none;width:max-content}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:" ›";display:inline-block;transition:transform .2s}
+details.more[open] summary::after{transform:rotate(90deg)}
+.queries{display:flex;flex-direction:column;gap:3px;margin-top:8px}
+.q{font:13px/1.5 var(--f-mono);color:var(--muted)}
+.email{background:var(--fill2);border-radius:14px;padding:18px 20px;white-space:pre-wrap;font-size:15px;line-height:1.6}
 .row-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:2px}
-.row-h .eyebrow{font-size:14px}
-.btn{display:inline-flex;align-items:center;border:0;border-radius:980px;padding:7px 16px;font-size:14px;font-weight:500;background:var(--fill);color:var(--accent)}
-.btn:hover{filter:brightness(.96)}
-.btn.primary{background:var(--accent);color:#fff}
+.lbl-ai{font-size:14px;font-weight:600;color:var(--ai)}
+.btn{display:inline-flex;align-items:center;border:0;border-radius:980px;padding:7px 16px;font-size:14px;font-weight:500;background:var(--fill);color:var(--accent);text-decoration:none}
+.btn:hover{filter:brightness(.96);text-decoration:none}
+.btn.primary{background:var(--btn);color:#fff}
 .btn.primary:hover{filter:brightness(1.08)}
 .srcs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
 
 /* handoff */
 .handoff{background:var(--surface);border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:18px}
-.actions{display:flex;flex-wrap:wrap;gap:10px}
-.tblwrap{overflow-x:auto;border-radius:12px;background:var(--bg)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.actions .hint{font-size:13px;color:var(--muted)}
+.tblwrap{overflow-x:auto;border-radius:12px;background:var(--fill2)}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th{font-size:13px;font-weight:500;color:var(--muted);text-align:left;padding:10px 12px;border-bottom:.5px solid var(--sep);white-space:nowrap}
 td{padding:10px 12px;border-bottom:.5px solid var(--sep);vertical-align:top;font-variant-numeric:tabular-nums}
+td.r,th.r{text-align:right}
 tr:last-child td{border-bottom:0}
 ol.steps{margin:0;padding-left:20px;color:var(--muted);font-size:15px}
 ol.steps li{margin:4px 0}
 code{font-family:var(--f-mono);font-size:13px;color:var(--ink)}
-.notes{color:var(--faint);font-size:13px;display:flex;flex-direction:column;gap:4px;max-width:70ch}
+.notes{color:var(--muted);font-size:13px;display:flex;flex-direction:column;gap:6px;max-width:72ch}
+.notes > div{max-width:540px}
+.notes .warn{color:var(--warn);background:var(--warn-tint);padding:8px 12px;border-radius:8px}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom, 0px));transform:translate(-50%,8px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:980px;font-size:14px;font-weight:500;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
-textarea.fallback{width:100%;height:140px;font:12px var(--f-mono);background:var(--bg);color:var(--ink);border:.5px solid var(--sep);border-radius:10px;padding:10px}
+textarea.fallback{width:100%;height:140px;font:12px var(--f-mono);background:var(--fill2);color:var(--ink);border:.5px solid var(--sep);border-radius:10px;padding:10px}
 
 @media (max-width:780px){
   .dossier{grid-template-columns:minmax(0,1fr)}
@@ -137,27 +158,40 @@ textarea.fallback{width:100%;height:140px;font:12px var(--f-mono);background:var
   .f-row{grid-template-columns:minmax(0,1fr) 64px;row-gap:10px}
   .f-row .f-track{grid-column:1/-1;grid-row:2}
   .kv{grid-template-columns:minmax(0,1fr);gap:2px}
-  .dec{grid-template-columns:minmax(0,1fr)}
-  .dec > :not(.tag),.dec .tag{grid-column:1;grid-row:auto}
-  .funnel,.decisions{padding-left:18px;padding-right:18px}
+  .funnel,.decisions,.ranked{padding-left:18px;padding-right:18px}
+}
+@media print{
+  body{background:#fff;font-size:12pt}
+  .actions,.toast,#fallback,.btn{display:none!important}
+  .wrap{padding:0;gap:28px;max-width:none}
+  .dossier{break-inside:avoid;break-before:page}
+  .funnel,.ranked,.decisions,.handoff,.dossier{border:.5pt solid #ccc}
+  details.more{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
-<div class="wrap" id="app">
+<main class="wrap" id="app">
   <header>
-    <div class="eyebrow">Recorded live run · 2025 DOJ School Violence Prevention Program</div>
-    <h1>SVPP Grant Pipeline</h1>
+    <h1>School-safety grant pipeline</h1>
     <p class="lede" id="lede"></p>
     <div class="meta" id="meta"></div>
   </header>
 
   <div class="funnel" id="funnel" aria-label="Pipeline funnel"></div>
 
+  <section>
+    <div class="sec-h">
+      <h2>Who to call first</h2>
+      <p class="lede">Ranked by score. Each name jumps to the full account brief.</p>
+    </div>
+    <nav class="ranked" id="ranked" aria-label="Ranked accounts"></nav>
+  </section>
+
   <section id="accountsSec">
     <div class="sec-h">
-      <h2>Who to call first, and what to say</h2>
-      <p class="lede">Claude researched each account on the open web. Every buyer, vendor and plan below links back to a source. Scores add timing (40), fit (35) and intent (25).</p>
+      <h2>What to say to each one</h2>
+      <p class="lede">Claude researched each account on the open web. Every buyer, vendor and plan below links back to a source. Scores add timing (out of 40), fit (35) and intent (25); 70 or more is Tier A.</p>
     </div>
     <div id="accounts" style="display:flex;flex-direction:column;gap:20px"></div>
   </section>
@@ -173,26 +207,27 @@ textarea.fallback{width:100%;height:140px;font:12px var(--f-mono);background:var
   <section>
     <div class="sec-h">
       <h2>Into HubSpot</h2>
-      <p class="lede">Copy both files, paste each into a .csv, and import them together.</p>
+      <p class="lede">Download both files and import them together. If a download doesn't start, use Copy and paste into a file with the same name.</p>
     </div>
     <div class="handoff">
       <div class="actions">
-        <button class="btn primary" id="copyCompanies" type="button">Copy companies CSV</button>
-        <button class="btn" id="copyContacts" type="button">Copy contacts CSV</button>
+        <button class="btn primary" id="dlCompanies" type="button">Download companies CSV</button>
+        <button class="btn primary" id="dlContacts" type="button">Download contacts CSV</button>
+        <button class="btn" id="copyCompanies" type="button">Copy companies</button>
+        <button class="btn" id="copyContacts" type="button">Copy contacts</button>
       </div>
       <div id="fallback"></div>
       <div class="tblwrap"><table id="coTable"></table></div>
       <ol class="steps">
-        <li>Paste each copied CSV into a file: <code>hubspot_companies.csv</code> and <code>hubspot_contacts.csv</code>.</li>
         <li>In HubSpot: Contacts → Import → Start an import → File from computer → Multiple files with associations.</li>
-        <li>Choose Companies and Contacts. The common column is <code>Company Domain Name</code>.</li>
+        <li>Upload <code>hubspot_companies_svpp.csv</code> as Companies and <code>hubspot_contacts_svpp.csv</code> as Contacts. The common column is <code>Company Domain Name</code>.</li>
         <li>Standard columns map automatically. For Grant Amount, Signal Score, Why Now, Product Wedge, Routed To and Outreach Draft, choose Create new property once.</li>
       </ol>
     </div>
   </section>
 
   <footer class="notes" id="notes"></footer>
-</div>
+</main>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -206,21 +241,20 @@ const S = D.summary, ST = D.stages;
 
 /* header */
 const total = ST.ingest?.total || 0;
-$("#lede").textContent = `${S.awards} federal school-safety awards worth ${money(total)} went in. ${S.researched} researched, scored and routed accounts with drafted first-touch emails came out, ready to import into HubSpot.`;
-[["Run time", `${Math.round(S.seconds)}s`], ["AI spend", `$${Number(S.cost_usd).toFixed(2)}`], ["Live web searches", S.searches],
- ["Research model", D.models.research], ["Matching model", D.models.match]].forEach(([k, v]) => {
-  if (v == null) return; const s = el("span"); s.append(k + " ", el("b", "", String(v))); $("#meta").appendChild(s);
+$("#lede").textContent = `${S.awards} awards from the DOJ's 2025 School Violence Prevention Program (SVPP), worth ${money(total)}, went in. ${S.researched} accounts came out researched, scored, routed to an owner and with a drafted first email, ready to import into HubSpot.`;
+[["Run on", D.run_date], ["Run time", `${Math.round(S.seconds)}s`], ["AI spend", `$${Number(S.cost_usd).toFixed(2)}`], ["Web searches", S.searches]].forEach(([k, v]) => {
+  if (v == null || v === "") return; const s = el("span"); s.append(k + " ", el("b", "", String(v))); $("#meta").appendChild(s);
 });
 
 /* funnel (bar widths share one scale: awards = 100%) */
 const buyers = D.accounts.reduce((n, a) => n + ((a.profile || {}).contacts || []).length, 0);
-const tierA = D.accounts.filter(a => a.score && a.score.tier === "A").length;
+const tierA = D.accounts.filter(a => a.score && a.score.tier === "A");
 const rows = [
-  ["Awards ingested", `${money(total)} across ${ST.ingest?.states || "–"} states`, S.awards, false],
-  ["Matched to NCES districts", `of ${ST.reference?.districts?.toLocaleString("en-US") || "17,597"} district records`, S.matched, false],
-  ["Researched on the web", `top accounts by award, then enrollment`, S.researched, true],
-  ["Buyers identified", `named, with title and source`, buyers, true],
-  ["Tier A accounts", `score 70 or higher`, tierA, false],
+  ["Awards", `${money(total)} across ${ST.ingest?.states || "–"} states`, S.awards, false],
+  ["Matched to a school district", `out of ${ST.reference?.districts?.toLocaleString("en-US") || "17,597"} federal district records`, S.matched, false],
+  ["Researched on the web", `the largest awards first, then enrollment`, S.researched, true],
+  ["Buyers named", `with title and source`, buyers, true],
+  ["Tier A accounts", `${money(tierA.reduce((n, a) => n + Number(a.award_amount || 0), 0))} in grant money`, tierA.length, false],
 ];
 rows.forEach(([l, sub, v, ai]) => {
   const r = el("div", "f-row");
@@ -230,7 +264,18 @@ rows.forEach(([l, sub, v, ai]) => {
   r.append(lbl, tr, el("div", "v num", String(v)));
   $("#funnel").appendChild(r);
 });
-$("#funnel").appendChild(el("div", "f-note", "Bars share one scale, so the narrow end shows how selective the pipeline is. Orange stages are done by Claude."));
+$("#funnel").appendChild(el("div", "f-note", "All bars use one scale, so the narrow end shows how selective the pipeline is. Orange steps are done by Claude."));
+
+/* ranked summary */
+D.accounts.forEach((a, i) => {
+  const s = a.score || {}, p = a.profile || {}, c = (p.contacts || [])[0];
+  const r = el("a", "rk"); r.href = `#acct-${i + 1}`;
+  r.append(el("span", "n", String(i + 1)), el("span", "nm", a.display_name));
+  const sc = el("span", "sc", String(s.total ?? "–")); const t = el("small", "tier " + (s.tier || ""), "Tier " + (s.tier || "–")); sc.appendChild(t);
+  r.appendChild(sc);
+  r.appendChild(el("span", "ln", [a.state, `lead with ${a.wedge || "–"}`, a.routed_to, c && `${c.name}, ${c.title}`].filter(Boolean).join(" · ")));
+  $("#ranked").appendChild(r);
+});
 
 /* accounts */
 function kv(k, content) {
@@ -240,60 +285,61 @@ function kv(k, content) {
 }
 D.accounts.forEach((a, i) => {
   const p = a.profile || {}, s = a.score || {};
-  const d = el("article", "dossier");
+  const d = el("article", "dossier"); d.id = `acct-${i + 1}`;
   const h = el("div", "d-head");
   h.appendChild(el("div", "rank", String(i + 1)));
   const t = el("div", "d-title");
   t.appendChild(el("h3", "", a.display_name));
-  const sub = [a.state, fmt(a.enrollment) && `${fmt(a.enrollment)} students`, fmt(a.number_of_schools) && `${fmt(a.number_of_schools)} schools`, `${money(a.award_amount)} SVPP award`, p.website_domain].filter(Boolean).join(" · ");
+  const sub = [a.state, fmt(a.enrollment) && `${fmt(a.enrollment)} students`, fmt(a.number_of_schools) && `${fmt(a.number_of_schools)} schools`, `${money(a.award_amount)} award`, p.website_domain].filter(Boolean).join(" · ");
   t.appendChild(el("div", "d-sub", sub));
-  const lead = el("div", "d-sub"); lead.append("Lead with ", el("b", "", a.wedge || "–"), ` · routed to ${a.routed_to || "–"}`);
+  const lead = el("div", "d-sub"); lead.append("Lead with ", el("b", "", a.wedge || "–"), ` · owner: ${a.routed_to || "–"}`);
   t.appendChild(lead);
   const sc = el("div", "d-score");
   const big = el("div"); big.append(el("span", "big num", String(s.total ?? "–")), el("span", "tier " + (s.tier || ""), "Tier " + (s.tier || "–")));
-  const bar = el("div", "sbar"); bar.setAttribute("aria-label", `timing ${s.timing} of 40, fit ${s.fit} of 35, intent ${s.intent} of 25`);
+  const bar = el("div", "sbar"); bar.setAttribute("role", "img"); bar.setAttribute("aria-label", `Timing ${s.timing} of 40, fit ${s.fit} of 35, intent ${s.intent} of 25`);
   [["timing", s.timing], ["fit", s.fit], ["intent", s.intent]].forEach(([k, v]) => { const x = el("i"); x.style.width = (v || 0) + "%"; x.style.background = `var(--${k})`; bar.appendChild(x); });
-  const lg = el("div", "slegend");
-  lg.textContent = `Timing ${s.timing}/40 · Fit ${s.fit}/35 · Intent ${s.intent}/25`;
+  const lg = el("div", "slegend"); lg.textContent = `Timing ${s.timing}/40 · Fit ${s.fit}/35 · Intent ${s.intent}/25`;
   sc.append(big, bar, lg);
   h.append(t, sc); d.appendChild(h);
 
   const L = el("div", "d-left");
   if (p.summary) L.appendChild(kv("Summary", p.summary));
-  if (p.grant_use_plan) L.appendChild(kv("SVPP plan", p.grant_use_plan));
+  if (p.grant_use_plan) L.appendChild(kv("Grant plan", p.grant_use_plan));
   const ppl = el("div");
   (p.contacts || []).forEach(c => { const x = el("div", "person"); x.append(el("b", "", c.name), el("span", "", ` · ${c.title}`)); if (c.email) { x.append(el("br"), el("span", "mono", c.email)); } ppl.appendChild(x); });
   L.appendChild(kv("Buyers", (p.contacts || []).length ? ppl : "None published"));
   const stack = el("div", "chips"); (p.safety_stack || []).forEach(x => { const c = el("span", "chip", x.vendor); c.title = `${x.category}: ${x.evidence}`; stack.appendChild(c); });
   L.appendChild(kv("Current stack", (p.safety_stack || []).length ? stack : "Not found"));
-  if ((p.procurement || []).length) { const pr = el("div"); p.procurement.forEach(x => pr.appendChild(el("div", "", `${x.title} (${x.status}${x.date ? ", " + x.date : ""})`))); L.appendChild(kv("Procurement", pr)); }
-  if ((p.incidents || []).length) L.appendChild(kv("Signals", p.incidents.map(x => x.summary).join(" · ")));
+  if ((p.procurement || []).length) { const pr = el("div"); p.procurement.forEach(x => pr.appendChild(el("div", "", `${x.title} (${x.status}${x.date ? ", " + x.date : ""})`))); L.appendChild(kv("Buying signals", pr)); }
+  if ((p.incidents || []).length) L.appendChild(kv("In the news", p.incidents.map(x => x.summary).join(" · ")));
   const why = el("ul", "why"); (s.reasons || []).forEach(r => { const li = el("li"); li.append(el("span", "pts", `+${r.points} ${r.bucket} `), r.why); why.appendChild(li); });
   L.appendChild(kv("Why now", why));
-  if ((a.queries || []).length) { const q = el("div", "queries"); a.queries.forEach(x => q.appendChild(el("div", "q", x))); L.appendChild(kv("Searched", q)); }
   const srcs = el("div", "srcs");
   (p.sources || []).forEach(u => { const hn = host(u); if (!hn || !/^https?:/i.test(u)) return; const l = el("a", "", hn); l.href = u; l.target = "_blank"; l.rel = "noopener"; srcs.appendChild(l); });
   L.appendChild(kv(`Sources (${(p.sources || []).length})`, srcs));
-  const conf = el("div", "muted", `${Math.round((p.confidence || 0) * 100)}% research confidence · ${a.searches ?? "–"} searches · ${a.research_seconds ?? "–"}s · $${Number(a.research_cost || 0).toFixed(3)}`);
-  conf.style.fontSize = "12.5px"; L.appendChild(conf);
+  const more = el("details", "more"); more.appendChild(el("summary", "", "How Claude researched this"));
+  more.appendChild(el("div", "", `${a.searches ?? "–"} web searches in ${a.research_seconds ?? "–"}s, $${Number(a.research_cost || 0).toFixed(3)}, ${Math.round((p.confidence || 0) * 100)}% confidence in the sources.`));
+  if ((a.queries || []).length) { const q = el("div", "queries"); a.queries.forEach(x => q.appendChild(el("div", "q", x))); more.appendChild(q); }
+  L.appendChild(more);
 
   const R = el("div", "d-right");
-  const rh = el("div", "row-h"); rh.appendChild(el("div", "eyebrow", "Drafted email"));
+  const rh = el("div", "row-h"); rh.appendChild(el("div", "lbl-ai", "Drafted email"));
   const cb = el("button", "btn", "Copy email"); cb.type = "button"; cb.onclick = () => copy(a.email || "", "Email copied"); rh.appendChild(cb);
   R.append(rh, el("div", "email", a.email || "No draft"));
   d.append(L, R);
   $("#accounts").appendChild(d);
 });
 
-/* entity resolution */
+/* entity resolution: Claude's rejections first, they are the most telling calls */
 const st = ST.match || {};
-$("#matchLede").textContent = `${st.auto} of ${st.total} recipients matched on their core name alone. ${D.claude.length} were ambiguous (near-identical districts, or a city or county sharing a district's name) and went to Claude, which accepted ${st.claude} and rejected ${D.claude.length - st.claude}. ${D.review.length} had no credible candidate and went to a human review queue.`;
-D.claude.forEach(m => {
+const rejected = D.claude.filter(m => m.method !== "claude");
+$("#matchLede").textContent = `${st.auto} of ${st.total} recipients matched a school district by name alone. ${D.claude.length} were unclear, such as two districts with the same name or a city sharing a district's name, so Claude decided: ${st.claude} matched, ${rejected.length} rejected. ${D.review.length} had no likely district and are left for a person to check.`;
+[...rejected, ...D.claude.filter(m => m.method === "claude")].forEach(m => {
   const c = el("div", "dec");
-  c.appendChild(el("span", "tag " + (m.method === "claude" ? "yes" : "no"), m.method === "claude" ? "matched" : "rejected"));
+  c.appendChild(el("span", "tag " + (m.method === "claude" ? "yes" : "no"), m.method === "claude" ? "Matched" : "Rejected"));
   c.appendChild(el("div", "who", `${m.recipient} (${m.state})`));
   if (m.district) c.appendChild(el("div", "to", "→ " + m.district));
-  if (m.reason) c.appendChild(el("div", "why", m.reason));
+  if (m.reason) c.appendChild(el("div", "reason", m.reason));
   $("#decisions").appendChild(c);
 });
 if (!D.claude.length) $("#matchSec").hidden = true;
@@ -311,11 +357,15 @@ function parseCSV(text) {
   return out;
 }
 const co = parseCSV(D.companies_csv);
-const show = ["Company name", "Company Domain Name", "State/Region", "Signal Score", "Signal Tier", "Product Wedge", "Routed To", "Grant Amount"];
-const idx = show.map(c => co[0].indexOf(c));
-const thead = el("tr"); show.forEach(c => thead.appendChild(el("th", "", c)));
+const show = [["Company name", "Company"], ["Company Domain Name", "Domain"], ["Signal Score", "Score"], ["Signal Tier", "Tier"], ["Product Wedge", "Lead with"], ["Routed To", "Owner"], ["Grant Amount", "Award"]];
+const idx = show.map(([c]) => co[0].indexOf(c));
+const thead = el("tr"); show.forEach(([c, label]) => thead.appendChild(el("th", c === "Grant Amount" || c === "Signal Score" ? "r" : "", label)));
 $("#coTable").appendChild(thead);
-co.slice(1).forEach(r => { const tr = el("tr"); idx.forEach(i => tr.appendChild(el("td", "", r[i] ?? ""))); $("#coTable").appendChild(tr); });
+co.slice(1).forEach(r => {
+  const tr = el("tr");
+  idx.forEach((i, j) => { const col = show[j][0]; let v = r[i] ?? ""; if (col === "Grant Amount" && v) v = money(v); tr.appendChild(el("td", col === "Grant Amount" || col === "Signal Score" ? "r" : "", v)); });
+  $("#coTable").appendChild(tr);
+});
 
 function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); }
 function copy(text, msg) {
@@ -325,14 +375,26 @@ function copy(text, msg) {
 }
 function fallback(text) {
   const box = $("#fallback"); box.innerHTML = "";
-  const ta = el("textarea", "fallback"); ta.id = "fallbackText"; ta.value = text; ta.readOnly = true; box.appendChild(ta);
-  ta.focus(); ta.select(); toast("Select all and copy from the box");
+  const ta = el("textarea", "fallback"); ta.id = "fallbackText"; ta.value = text; ta.readOnly = true; ta.setAttribute("aria-label", "CSV text to copy"); box.appendChild(ta);
+  ta.focus(); ta.select(); toast("Copy the selected text from the box");
 }
+function download(text, name) {
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    const a = el("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast(`Downloading ${name}`);
+  } catch (e) { fallback(text); }
+}
+$("#dlCompanies").onclick = () => download(D.companies_csv, "hubspot_companies_svpp.csv");
+$("#dlContacts").onclick = () => download(D.contacts_csv, "hubspot_contacts_svpp.csv");
 $("#copyCompanies").onclick = () => copy(D.companies_csv, `Companies CSV copied (${co.length - 1} rows)`);
 $("#copyContacts").onclick = () => copy(D.contacts_csv, "Contacts CSV copied");
 
 /* notes */
 const notes = $("#notes");
-notes.appendChild(el("div", "", "Source data: DOJ COPS Office 2025 SVPP award list (cops.usdoj.gov); NCES Common Core of Data via the Urban Institute Education Data API. Research facts come from public web pages cited per account; verify before outreach."));
-(D.warnings || []).forEach(w => notes.appendChild(el("div", "", "Run note: " + w)));
+notes.appendChild(el("div", "", "Sources: DOJ COPS Office 2025 School Violence Prevention Program award list (cops.usdoj.gov) and the NCES school district directory via the Urban Institute Education Data API. Account facts come from public web pages cited on each account; check them before outreach."));
+const m = D.models || {};
+if (m.research) notes.appendChild(el("div", "", `Models: research and drafting ${m.research}${m.draft && m.draft !== m.research ? ", drafting " + m.draft : ""}; matching ${m.match}.`));
+(D.warnings || []).forEach(w => notes.appendChild(el("div", "warn", "During this run: " + w)));
 </script>

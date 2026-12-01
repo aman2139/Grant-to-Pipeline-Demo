@@ -6,6 +6,7 @@
 """
 import json
 import sys
+from datetime import datetime
 from collections import defaultdict
 from pathlib import Path
 
@@ -42,6 +43,8 @@ def main() -> None:
         "companies_csv": eng.to_csv([eng.company_row(a) for a in accounts], eng.COMPANY_COLUMNS),
         "contacts_csv": eng.to_csv([c for a in accounts for c in eng.contact_rows(a)], eng.CONTACT_COLUMNS),
         "warnings": warnings,
+        # the recording file is written when the run finishes, so its mtime is the run date
+        "run_date": "{0:%b} {0.day}, {0.year}".format(datetime.fromtimestamp(src.stat().st_mtime)),
     }
     tpl = (Path(__file__).parent / "static" / "report_template.html").read_text()
     page = tpl.replace("__DATA__", json.dumps(data).replace("</", "<\\/"))

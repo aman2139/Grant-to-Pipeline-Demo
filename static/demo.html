@@ -4,19 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grant → Pipeline</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
 /* Apple-style system: grouped surfaces on a tinted gray ground, system colors, SF type scale
    (12 caption / 13 footnote / 15 subhead / 17 body / 22 title2 / 34 large title), 4pt spacing.
    Color carries meaning only: blue = action, orange = Claude did this, green = done/good. */
 :root{
   --bg:#f5f5f7; --surface:#ffffff; --fill:rgba(118,118,128,.12); --fill2:rgba(118,118,128,.08);
-  --sep:rgba(60,60,67,.14); --label:#1d1d1f; --label2:rgba(60,60,67,.66); --label3:rgba(60,60,67,.42);
-  --blue:#0071e3; --blue-tint:rgba(0,113,227,.10);
-  --orange:#b25000; --orange-tint:rgba(255,149,0,.14);
-  --green:#1f8a3b; --green-tint:rgba(52,199,89,.14);
-  --yellow:#8a6100; --yellow-tint:rgba(255,204,0,.18); --red:#d70015;
+  --sep:rgba(60,60,67,.14); --label:#1d1d1f; --label2:rgba(60,60,67,.80); --label3:rgba(60,60,67,.72);
+  --blue:#0066cc; --blue-tint:rgba(0,102,204,.10); --btn:#0066cc;
+  --orange:#a34a00; --orange-tint:rgba(255,149,0,.14);
+  --green:#1a7a33; --green-tint:rgba(52,199,89,.14);
+  --yellow:#7a5600; --yellow-tint:rgba(255,204,0,.18); --red:#c4000f; --red-tint:rgba(255,59,48,.10);
   --timing:#ff9500; --fit:#0071e3; --intent:#34c759;
   --material:rgba(245,245,247,.78);
   --text:var(--label); --muted:var(--label2);
@@ -29,20 +27,20 @@
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#000000; --surface:#1c1c1e; --fill:rgba(118,118,128,.24); --fill2:rgba(118,118,128,.16);
-  --sep:rgba(84,84,88,.6); --label:#f5f5f7; --label2:rgba(235,235,245,.62); --label3:rgba(235,235,245,.36);
-  --blue:#2997ff; --blue-tint:rgba(41,151,255,.16);
+  --sep:rgba(84,84,88,.6); --label:#f5f5f7; --label2:rgba(235,235,245,.70); --label3:rgba(235,235,245,.56);
+  --blue:#4aa8ff; --blue-tint:rgba(74,168,255,.16); --btn:#0066cc;
   --orange:#ff9f0a; --orange-tint:rgba(255,159,10,.16);
   --green:#30d158; --green-tint:rgba(48,209,88,.16);
-  --yellow:#ffd60a; --yellow-tint:rgba(255,214,10,.14); --red:#ff453a;
+  --yellow:#ffd60a; --yellow-tint:rgba(255,214,10,.14); --red:#ff6961; --red-tint:rgba(255,69,58,.16);
   --timing:#ff9f0a; --fit:#2997ff; --intent:#30d158;
   --material:rgba(22,22,24,.72); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#000000; --surface:#1c1c1e; --fill:rgba(118,118,128,.24); --fill2:rgba(118,118,128,.16);
-  --sep:rgba(84,84,88,.6); --label:#f5f5f7; --label2:rgba(235,235,245,.62); --label3:rgba(235,235,245,.36);
-  --blue:#2997ff; --blue-tint:rgba(41,151,255,.16);
+  --sep:rgba(84,84,88,.6); --label:#f5f5f7; --label2:rgba(235,235,245,.70); --label3:rgba(235,235,245,.56);
+  --blue:#4aa8ff; --blue-tint:rgba(74,168,255,.16); --btn:#0066cc;
   --orange:#ff9f0a; --orange-tint:rgba(255,159,10,.16);
   --green:#30d158; --green-tint:rgba(48,209,88,.16);
-  --yellow:#ffd60a; --yellow-tint:rgba(255,214,10,.14); --red:#ff453a;
+  --yellow:#ffd60a; --yellow-tint:rgba(255,214,10,.14); --red:#ff6961; --red-tint:rgba(255,69,58,.16);
   --timing:#ff9f0a; --fit:#2997ff; --intent:#30d158;
   --material:rgba(22,22,24,.72); color-scheme:dark}
 
@@ -51,7 +49,9 @@ html,body{margin:0;background:var(--bg);color:var(--label);font:15px/1.47 var(--
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--blue);text-decoration:none} a:hover{text-decoration:underline}
-:focus-visible{outline:3px solid var(--blue-tint);outline-offset:1px;box-shadow:0 0 0 1px var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+::selection{background:var(--blue-tint)}
+html.present{zoom:1.2}
 .num{text-align:right;font-variant-numeric:tabular-nums}
 .mini{font-size:13px;color:var(--label2)}
 
@@ -68,7 +68,8 @@ label.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--la
 select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238e8e93' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center;border:0;border-radius:7px;padding:4px 26px 4px 10px;font-size:13px;font-weight:500}
 .btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:980px;padding:7px 16px;font-size:13px;font-weight:500;background:var(--fill);color:var(--blue);text-decoration:none;transition:filter .15s,opacity .15s}
 .btn:hover{text-decoration:none;filter:brightness(.96)}
-.btn.primary{background:var(--blue);color:#fff}
+.btn.primary{background:var(--btn);color:#fff}
+.btn.sm{padding:3px 10px;font-size:12px}
 .btn.primary:hover{filter:brightness(1.08)}
 .btn:disabled{opacity:.45;cursor:default}
 .pill{font-size:12px;color:var(--label2);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -79,8 +80,14 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 .hero{display:flex;flex-direction:column;gap:6px;max-width:760px}
 .hero h1{font:700 34px/1.12 var(--f-display);letter-spacing:-.022em;margin:0;text-wrap:balance}
 .hero p{margin:0;font-size:17px;color:var(--label2);text-wrap:pretty}
-.banner{display:none;background:var(--yellow-tint);color:var(--label);padding:12px 16px;border-radius:var(--r-md);font-size:15px}
-.banner.on{display:block}
+.banner{display:none;background:var(--yellow-tint);color:var(--label);padding:14px 18px;border-radius:var(--r-md);font-size:15px;align-items:center;gap:16px;flex-wrap:wrap}
+.banner.on{display:flex}
+.banner.ok{background:var(--green-tint)}
+.banner.err{background:var(--red-tint)}
+.banner .msg{flex:1;min-width:240px}
+.banner .msg b{display:block;font-size:17px;font-weight:600;margin-bottom:2px}
+.banner .acts{display:flex;gap:8px;flex-wrap:wrap}
+body.running .hero{display:none}
 
 /* progress steps */
 .rail{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));list-style:none;margin:0;padding:0}
@@ -101,15 +108,17 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 .stage.done .sub{color:var(--label2)}
 
 /* summary numbers: one grouped surface, hairline dividers */
-.kpis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));background:var(--surface);border-radius:var(--r-lg);padding:6px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--surface);border-radius:var(--r-lg);padding:6px 0}
 .kpi{padding:10px 18px;border-left:.5px solid var(--sep)}
 .kpi:first-child{border-left:0}
 .kpi .l{font-size:12px;color:var(--label2)}
 .kpi .v{font:600 24px/1.2 var(--f-display);letter-spacing:-.015em;font-variant-numeric:tabular-nums;margin-top:2px}
-.kpi .v small{font-size:13px;font-weight:500;color:var(--label3)}
+.kpi .v{font-size:28px}
+.kpi .v small{font-size:15px;font-weight:500;color:var(--label2)}
+.kpi .s{font-size:13px;color:var(--label2);margin-top:2px;font-variant-numeric:tabular-nums}
 
 .main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
-.card{background:var(--surface);border-radius:var(--r-lg);min-width:0}
+.card{background:var(--surface);border-radius:var(--r-lg);min-width:0;scroll-margin-top:72px}
 .tabs{display:flex;align-items:center;gap:12px;padding:14px 16px 0;flex-wrap:wrap}
 .tabs .segtabs{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px;gap:2px;overflow-x:auto;max-width:100%;scrollbar-width:none}
 .tab{border:0;background:none;padding:5px 14px;border-radius:7px;font-size:13px;font-weight:500;white-space:nowrap;color:var(--label);transition:background .2s var(--ease)}
@@ -125,10 +134,10 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 
 /* tables as grouped lists */
 .scroll{max-height:560px;overflow:auto;border-radius:var(--r-md);background:var(--fill2)}
-.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .tbl th{position:sticky;top:0;z-index:1;background:var(--surface);text-align:left;font-weight:500;color:var(--label2);padding:8px 12px;border-bottom:.5px solid var(--sep);white-space:nowrap}
 .tbl td{padding:9px 12px;border-bottom:.5px solid var(--sep);vertical-align:top;background:var(--surface)}
-.tbl tr:last-child td{border-bottom:0}
+.tbl tbody:last-child tr:last-child td{border-bottom:0}
 .tbl tr.new td{animation:flash 1.4s var(--ease)}
 @keyframes flash{from{background:var(--blue-tint)}}
 .badge{display:inline-block;font-size:12px;font-weight:500;padding:1px 8px;border-radius:6px;background:var(--fill);color:var(--label2);white-space:nowrap}
@@ -137,23 +146,25 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 .badge.reject,.badge.review{background:var(--yellow-tint);color:var(--yellow)}
 .arrow{color:var(--label3);margin:0 4px}
 .reason{color:var(--label2)}
-.split3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.split3{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .stat{background:var(--fill2);border-radius:var(--r-md);padding:12px 16px}
 .stat .v{font:600 28px/1.15 var(--f-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .stat .l{font-size:13px;color:var(--label2)}
 .stat.ai .v{color:var(--orange)}
+.stat .l{font-size:13px;color:var(--label2)}
 
 /* research cards */
 .acc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(420px,100%),1fr));gap:12px}
 .acc{background:var(--fill2);border-radius:var(--r-md);display:flex;flex-direction:column;min-width:0;overflow:hidden;transition:box-shadow .3s var(--ease)}
 .acc.active{box-shadow:0 0 0 1.5px var(--blue)}
-.acc-h{display:flex;gap:12px;align-items:flex-start;padding:14px 16px 10px}
-.acc-h > div:first-child{min-width:0;flex:1}
+.acc-h{display:flex;flex-direction:column;gap:8px;padding:14px 16px 10px}
+.acc-h > div:first-child{min-width:0}
 .acc-h .t{font-size:15px;font-weight:600;line-height:1.3;letter-spacing:-.005em}
 .acc-h .m{font-size:13px;color:var(--label2);margin-top:2px}
-.acc-h .sc{text-align:right;flex:none}
+.acc-h .sc{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.acc-h .sc:empty{display:none}
 .score{font:700 28px/1 var(--f-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.tier{font-size:12px;font-weight:600;margin-left:6px;vertical-align:6px}
+.tier{font-size:13px;font-weight:600;margin-left:6px}
 .tier.A{color:var(--green)} .tier.B{color:var(--blue)} .tier.C{color:var(--label2)}
 .tier::before{content:"Tier "}
 .status{font-size:13px;color:var(--label2);display:flex;align-items:center;gap:7px;margin-top:6px}
@@ -162,7 +173,8 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 .feed{padding:4px 16px 12px;display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto;font-size:13px}
 .ev{display:flex;gap:8px;align-items:flex-start;animation:in .4s var(--ease)}
 @keyframes in{from{opacity:0;transform:translateY(4px)}}
-.ev .ic{flex:none;width:14px;text-align:center;color:var(--label3)}
+.ev .ic{flex:none;width:14px;height:14px;margin-top:2px;color:var(--label3)}
+.ev .ic svg{display:block;width:14px;height:14px}
 .ev.search .ic{color:var(--orange)}
 .ev.search .q{font:12px/1.5 var(--f-mono);color:var(--label)}
 .ev.note{color:var(--label2)}
@@ -179,18 +191,18 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 .chip{font-size:12px;background:var(--fill);border-radius:6px;padding:1px 8px}
 .person{line-height:1.4}
 .person .ti{color:var(--label2)}
-.bar{display:flex;width:132px;height:4px;border-radius:2px;background:var(--fill);overflow:hidden;margin:8px 0 0 auto}
+.bar{display:flex;width:120px;height:4px;border-radius:2px;background:var(--fill);overflow:hidden}
 .bar i{display:block;height:100%}
-.legend{font-size:11px;color:var(--label2);margin-top:4px;font-variant-numeric:tabular-nums}
+.legend{font-size:12px;color:var(--label2);font-variant-numeric:tabular-nums}
 .legend b{font-weight:600}
-.route{font-size:12px;color:var(--label2);margin-top:4px}
+.route{font-size:13px;color:var(--label2);flex-basis:100%}
 .route b{color:var(--label);font-weight:600}
 .email{display:none;margin:0 8px 8px;background:var(--surface);border-radius:10px;padding:12px 14px;font-size:13px;white-space:pre-wrap;line-height:1.55}
 .acc.has-email .email,.acc.drafting .email{display:block}
 .email .lbl{display:block;font-size:12px;font-weight:600;color:var(--orange);margin-bottom:6px}
 .cursor::after{content:"";display:inline-block;width:2px;height:1em;background:var(--orange);margin-left:1px;vertical-align:-2px;animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
-.acc-f{margin-top:auto;padding:8px 16px 12px;display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--label3);font-variant-numeric:tabular-nums}
+.acc-f{margin-top:auto;padding:8px 16px 12px;display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--label2);font-variant-numeric:tabular-nums}
 .trail-btn{margin-left:auto;background:none;border:0;padding:0;font-size:12px;color:var(--blue)}
 
 /* pipeline */
@@ -199,6 +211,10 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 .pipe td{vertical-align:middle}
 .pipe td.num,.pipe .tier{white-space:nowrap}
 .pipe tr.row{cursor:pointer}
+.rowbtn{display:flex;gap:8px;align-items:flex-start;background:none;border:0;padding:0;text-align:left;font-weight:600;color:var(--label)}
+.rowbtn svg{flex:none;width:12px;height:12px;margin-top:4px;color:var(--label2);transition:transform .2s var(--ease)}
+.rowbtn[aria-expanded="true"] svg{transform:rotate(90deg)}
+.pipe .sub2{font-size:13px;color:var(--label2);padding-left:20px}
 .pipe tr.row:hover td{background:var(--fill2)}
 .pipe tr.detail td{background:var(--bg);padding:16px}
 .detail-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
@@ -215,7 +231,7 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 /* activity log */
 .log-h{display:flex;justify-content:space-between;align-items:baseline;padding:16px 16px 8px}
 .log-h b{font-size:15px;font-weight:600}
-.log{padding:0 16px 16px;font:12px/1.5 var(--f-mono);height:660px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.log{padding:8px 16px 16px;font:12px/1.5 var(--f-mono);height:660px;overflow:auto;display:flex;flex-direction:column;gap:4px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 14px);mask-image:linear-gradient(to bottom,transparent 0,#000 14px)}
 .log .ln{display:grid;grid-template-columns:40px 68px minmax(0,1fr);gap:6px;color:var(--label2);animation:in .3s var(--ease)}
 .log .ln .ts{color:var(--label3);font-variant-numeric:tabular-nums}
 .log .ln .st{color:var(--label)}
@@ -227,9 +243,6 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 
 @media (max-width:1180px){
   .main{grid-template-columns:minmax(0,1fr)}
-  .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .kpi:nth-child(5){border-left:0}
-  .kpi:nth-child(n+5){border-top:.5px solid var(--sep)}
   .log{height:320px}
 }
 @media (max-width:820px){
@@ -242,7 +255,8 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
   .kpi:nth-child(odd){border-left:0} .kpi:nth-child(n+3){border-top:.5px solid var(--sep)}
   .rail{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stage::after{display:none}
-  .split3,.detail-grid{grid-template-columns:minmax(0,1fr)}
+  .split3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .detail-grid{grid-template-columns:minmax(0,1fr)}
   .tabs .sp{margin-left:0}
   .brand{width:100%}
 }
@@ -262,6 +276,7 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
       <label class="pick" for="topN">Accounts
         <select id="topN"><option>3</option><option selected>5</option><option>8</option><option>12</option></select>
       </label>
+      <button type="button" class="btn" id="presentBtn" aria-pressed="false" title="Larger text for projectors">Present</button>
       <button type="button" class="btn primary" id="runBtn">Run pipeline</button>
     </div>
   </div>
@@ -270,59 +285,56 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 <main class="wrap">
   <section class="hero">
     <h1>From federal grant list to HubSpot pipeline</h1>
-    <p>211 school-safety awards from the DOJ, matched to school districts, researched on the web by Claude, scored, routed and drafted. Live.</p>
+    <p>211 school-safety awards from the DOJ, matched to school districts, researched on the web by Claude, then scored, routed and drafted into outreach.</p>
   </section>
-  <div class="banner" id="banner"></div>
+  <div class="banner" id="banner" role="status"></div>
 
-  <nav class="rail" id="rail" aria-label="Pipeline stages"></nav>
+  <nav class="rail" id="rail" aria-label="Pipeline stages" aria-live="polite"></nav>
 
   <section class="kpis" aria-label="Run totals">
-    <div class="kpi"><div class="l">Awards</div><div class="v" id="k-awards">–</div></div>
-    <div class="kpi"><div class="l">Grant dollars</div><div class="v" id="k-dollars">–</div></div>
-    <div class="kpi"><div class="l">Matched districts</div><div class="v" id="k-match">–</div></div>
-    <div class="kpi"><div class="l">Researched</div><div class="v" id="k-research">–</div></div>
-    <div class="kpi"><div class="l">Web searches</div><div class="v" id="k-search">–</div></div>
-    <div class="kpi"><div class="l">Buyers found</div><div class="v" id="k-contacts">–</div></div>
-    <div class="kpi"><div class="l">AI cost</div><div class="v" id="k-cost">–</div></div>
-    <div class="kpi"><div class="l">Elapsed</div><div class="v" id="k-time">–</div></div>
+    <div class="kpi"><div class="l">Grant dollars</div><div class="v" id="k-dollars">–</div><div class="s"><span id="k-awards">–</span> awards</div></div>
+    <div class="kpi"><div class="l">Matched to a school district</div><div class="v" id="k-match">–</div><div class="s">Claude settles the unclear ones</div></div>
+    <div class="kpi"><div class="l">Accounts researched</div><div class="v" id="k-research">–</div><div class="s"><span id="k-contacts">–</span> buyers found</div></div>
+    <div class="kpi"><div class="l">AI cost</div><div class="v" id="k-cost">–</div><div class="s"><span id="k-search">–</span> web searches · <span id="k-time">–</span></div></div>
   </section>
 
   <div class="main">
     <section class="card">
       <div class="tabs" id="tabs">
         <div class="segtabs" role="tablist">
-          <button type="button" class="tab on" data-pane="awards">Awards<span class="n" id="n-awards"></span></button>
-          <button type="button" class="tab" data-pane="match">Matching<span class="n" id="n-match"></span></button>
-          <button type="button" class="tab" data-pane="research">Research<span class="n" id="n-research"></span></button>
-          <button type="button" class="tab" data-pane="pipeline">Pipeline<span class="n" id="n-pipe"></span></button>
+          <button type="button" class="tab on" data-pane="awards" role="tab" aria-selected="true" aria-controls="pane-awards">Awards<span class="n" id="n-awards"></span></button>
+          <button type="button" class="tab" data-pane="match" role="tab" aria-selected="false" aria-controls="pane-match">Matching<span class="n" id="n-match"></span></button>
+          <button type="button" class="tab" data-pane="research" role="tab" aria-selected="false" aria-controls="pane-research">Research<span class="n" id="n-research"></span></button>
+          <button type="button" class="tab" data-pane="pipeline" role="tab" aria-selected="false" aria-controls="pane-pipeline">Pipeline<span class="n" id="n-pipe"></span></button>
         </div>
         <label class="sp" for="follow">Follow live <input type="checkbox" class="switch" id="follow" checked></label>
       </div>
 
-      <div class="pane on" id="pane-awards">
+      <div class="pane on" id="pane-awards" role="tabpanel">
         <div class="empty" id="awardsEmpty"><b>Ready when you are</b>Press Run pipeline. The 2025 DOJ School Violence Prevention Program award list streams in here.</div>
         <div class="scroll" id="awardsWrap" hidden>
           <table class="tbl"><thead><tr><th>#</th><th>State</th><th>Recipient</th><th class="num">Award</th></tr></thead><tbody id="awardsBody"></tbody></table>
         </div>
       </div>
 
-      <div class="pane" id="pane-match">
+      <div class="pane" id="pane-match" role="tabpanel">
         <div class="split3">
           <div class="stat"><div class="v" id="m-auto">0</div><div class="l">Matched by name</div></div>
           <div class="stat ai"><div class="v" id="m-claude">0</div><div class="l">Resolved by Claude</div></div>
-          <div class="stat"><div class="v" id="m-review">0</div><div class="l">Sent to human review</div></div>
+          <div class="stat ai"><div class="v" id="m-reject">0</div><div class="l">Rejected by Claude</div></div>
+          <div class="stat"><div class="v" id="m-review">0</div><div class="l">Left for a person to check</div></div>
         </div>
         <div class="scroll">
-          <table class="tbl"><thead><tr><th>Method</th><th>Grant recipient → school district</th><th class="num">Students</th><th>Reason</th></tr></thead><tbody id="matchBody"></tbody></table>
+          <table class="tbl"><thead><tr><th>Method</th><th>Grant recipient → school district</th><th class="num">Students</th><th>Reason</th></tr></thead><tbody id="matchReject"></tbody><tbody id="matchClaude"></tbody><tbody id="matchAuto"></tbody><tbody id="matchReview"></tbody></table>
         </div>
       </div>
 
-      <div class="pane" id="pane-research">
+      <div class="pane" id="pane-research" role="tabpanel">
         <div class="empty" id="researchEmpty"><b>Research starts after matching</b>Claude researches the top accounts on the open web, one card per account.</div>
         <div class="acc-grid" id="accGrid"></div>
       </div>
 
-      <div class="pane" id="pane-pipeline">
+      <div class="pane" id="pane-pipeline" role="tabpanel">
         <div class="empty" id="pipeEmpty"><b>Pipeline not ready yet</b>The ranked, CRM-ready accounts appear here when the run finishes.</div>
         <div id="pipeWrap" hidden>
           <div class="exportbar">
@@ -356,13 +368,13 @@ select{appearance:none;-webkit-appearance:none;background:var(--fill) url("data:
 
 <script>
 const STAGES = [
-  {id:"ingest",   nm:"Ingest awards",      ai:false},
-  {id:"reference",nm:"Reference data",     ai:false},
-  {id:"match",    nm:"Entity resolution",  ai:true},
-  {id:"research", nm:"Web research",       ai:true},
+  {id:"ingest",   nm:"Load awards",        ai:false},
+  {id:"reference",nm:"District data",      ai:false},
+  {id:"match",    nm:"Match districts",    ai:true},
+  {id:"research", nm:"Research",           ai:true},
   {id:"score",    nm:"Score & route",      ai:false},
-  {id:"draft",    nm:"Draft outreach",     ai:true},
-  {id:"export",   nm:"CRM export",         ai:false},
+  {id:"draft",    nm:"Draft emails",       ai:true},
+  {id:"export",   nm:"HubSpot export",     ai:false},
 ];
 const STAGE_PANE = {ingest:"awards",reference:"awards",match:"match",research:"research",score:"research",draft:"research",export:"pipeline"};
 const $ = s => document.querySelector(s);
@@ -371,11 +383,19 @@ const money = n => "$" + Math.round(Number(n)).toLocaleString();
 const moneyShort = n => n>=1e6 ? "$"+(n/1e6).toFixed(1)+"M" : n>=1e3 ? "$"+Math.round(n/1e3)+"K" : "$"+n;
 const fmtInt = n => (n==null||n===""||isNaN(Number(n))) ? "–" : Number(n).toLocaleString();
 const safeUrl = u => /^https?:\/\//i.test(u||"") ? u : null;
+const ICONS = {
+  search:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>',
+  results:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v7a2 2 0 0 0 2 2h7"/><path d="m10 8 3 3-3 3"/></svg>',
+  page:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 1.5h5.5L13 5v9.5H4z"/><path d="M9.5 1.5V5H13"/></svg>',
+  note:'<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="2"/></svg>',
+  chevron:'<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg>',
+};
+const icon = (name, cls) => { const s=el("span", cls||"ic"); s.setAttribute("aria-hidden","true"); s.innerHTML=ICONS[name]; return s; };
 
 let mode = "live", status = null, es = null, state = null, tick = null, runStart = 0;
 
 function resetState(){
-  state = {awards:0, dollars:0, matchCounts:{auto:0,claude:0,review:0}, matchTotal:0, matched:0,
+  state = {awards:0, dollars:0, matchCounts:{auto:0,claude:0,reject:0,review:0}, matchTotal:0, matched:0,
            accounts:{}, researched:0, searches:0, contacts:0, cost:0, final:null, companies:[], contactsRows:[]};
   $("#rail").innerHTML = "";
   STAGES.forEach((s,i)=>{
@@ -383,24 +403,34 @@ function resetState(){
     const d = el("div","dot",""); d.setAttribute("aria-hidden","true");
     const nm = el("div","nm",s.nm); if(s.ai){ nm.appendChild(el("span","ai","Claude")); }
     b.append(d, nm, el("div","sub",""));
-    b.onclick = ()=>{ $("#follow").checked=false; showPane(STAGE_PANE[s.id]); };
+    b.onclick = ()=>showPane(STAGE_PANE[s.id]);
     $("#rail").appendChild(b);
   });
-  ["awardsBody","matchBody","accGrid","pipeBody","log"].forEach(id=>$("#"+id).innerHTML="");
+  ["awardsBody","matchReject","matchClaude","matchAuto","matchReview","accGrid","pipeBody","log"].forEach(id=>$("#"+id).innerHTML="");
   ["k-awards","k-dollars","k-match","k-research","k-search","k-contacts","k-cost","k-time"].forEach(id=>$("#"+id).textContent="–");
   ["n-awards","n-match","n-research","n-pipe"].forEach(id=>$("#"+id).textContent="");
-  ["m-auto","m-claude","m-review"].forEach(id=>$("#"+id).textContent="0");
+  ["m-auto","m-claude","m-reject","m-review"].forEach(id=>$("#"+id).textContent="0");
+  $("#banner").className="banner"; $("#banner").innerHTML="";
   $("#awardsEmpty").hidden=false; $("#awardsWrap").hidden=true;
   $("#researchEmpty").hidden=false; $("#pipeEmpty").hidden=false; $("#pipeWrap").hidden=true;
   showPane("awards");
 }
 
 function showPane(p){
-  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on", t.dataset.pane===p));
+  document.querySelectorAll(".tab").forEach(t=>{ const on=t.dataset.pane===p; t.classList.toggle("on", on); t.setAttribute("aria-selected", String(on)); });
   document.querySelectorAll(".pane").forEach(x=>x.classList.toggle("on", x.id==="pane-"+p));
 }
-function follow(p){ if($("#follow").checked) showPane(p); }
-document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{ $("#follow").checked=false; showPane(t.dataset.pane); });
+// Follow live switches panes only when a new stage starts; a manual tab click never turns it off.
+function follow(p){
+  if(!$("#follow").checked) return;
+  const changed = !$("#pane-"+p).classList.contains("on");
+  showPane(p);
+  if(changed && document.body.classList.contains("running")){
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $(".main .card").scrollIntoView({block:"start", behavior: reduce ? "auto" : "smooth"});
+  }
+}
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>showPane(t.dataset.pane));
 
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); setTimeout(()=>t.classList.remove("on"),2200); }
 
@@ -422,13 +452,13 @@ function setStage(id, st, summary){
   const sub = b.querySelector(".sub");
   const s = summary||{};
   const txt = {
-    ingest: s.awards ? `${s.awards} awards · ${s.states} states` : "parsing PDF…",
-    reference: s.districts ? `${fmtInt(s.districts)} districts` : "loading NCES…",
-    match: s.total ? `${s.matched}/${s.total} matched` : "resolving…",
-    research: s.researched!=null ? `${s.researched} accounts · ${s.sources} sources` : "searching the web…",
-    score: s.avg!=null ? `${s.tier_a} tier-A · avg ${s.avg}` : "scoring…",
-    draft: s.drafted!=null ? `${s.drafted} emails drafted` : "writing…",
-    export: s.companies!=null ? `${s.companies} co · ${s.contacts} contacts` : "mapping fields…",
+    ingest: s.awards ? `${s.awards} awards · ${s.states} states` : "Reading the award list",
+    reference: s.districts ? `${fmtInt(s.districts)} districts` : "Loading district records",
+    match: s.total ? `${s.matched} of ${s.total} matched` : "Matching names",
+    research: s.researched!=null ? `${s.researched} accounts · ${s.sources} sources` : "Searching the web",
+    score: s.avg!=null ? `${s.tier_a} Tier A · average ${s.avg}` : "Scoring",
+    draft: s.drafted!=null ? `${s.drafted} emails drafted` : "Writing",
+    export: s.companies!=null ? `${s.companies} companies · ${s.contacts} contacts` : "Preparing files",
   }[id];
   sub.textContent = txt;
   if(st==="running") follow(STAGE_PANE[id]);
@@ -450,26 +480,27 @@ function addAwards(rows){
 }
 
 /* ---------- match ---------- */
+// Claude's rejections first (the most telling calls), then its matches, name matches, and rows for a person last.
 function addMatches(rows){
-  const body=$("#matchBody");
+  const bodies={claude:$("#matchClaude"), reject:$("#matchReject"), auto:$("#matchAuto"), review:$("#matchReview")};
   rows.forEach(r=>{
     const kind = r.method==="auto"?"auto": r.method==="claude"?"claude": r.method==="claude_reject"?"reject":"review";
     const label = {auto:"Name match", claude:"Claude: match", reject:"Claude: no match", review:"Review"}[kind];
-    if(kind==="auto") state.matchCounts.auto++; else if(kind==="claude") state.matchCounts.claude++; else state.matchCounts.review++;
+    state.matchCounts[kind]++;
     if(r.district) state.matched++;
     state.matchTotal++;
     const tr=el("tr","new");
     const b=el("span","badge "+kind,label);
     const who=el("td"); who.append(el("span","",r.recipient), el("span","mini"," · "+r.state));
-    if(r.district){ who.append(el("br"), el("span","arrow","↳"), el("span","",r.district)); }
+    if(r.district){ who.append(el("br"), el("span","arrow","→"), el("span","",r.district)); }
     tr.append(el("td","",null), who, el("td","num",fmtInt(r.enrollment)), el("td","reason",r.reason||""));
     tr.firstChild.appendChild(b);
-    if(kind==="auto") body.appendChild(tr); else body.prepend(tr);
+    bodies[kind].appendChild(tr);
   });
   $("#m-auto").textContent=state.matchCounts.auto; $("#m-claude").textContent=state.matchCounts.claude;
-  $("#m-review").textContent=state.matchCounts.review;
+  $("#m-reject").textContent=state.matchCounts.reject; $("#m-review").textContent=state.matchCounts.review;
   $("#k-match").innerHTML = ""; $("#k-match").append(String(state.matched), el("small",""," / "+state.matchTotal));
-  $("#n-match").textContent = state.matched;
+  $("#n-match").textContent = state.matchTotal;
 }
 
 /* ---------- research cards ---------- */
@@ -481,12 +512,12 @@ function makeCard(a){
   left.append(el("div","t",a.display_name));
   const enr = a.enrollment ? ` · ${fmtInt(a.enrollment)} students` : "";
   left.append(el("div","m",`${a.state} · ${money(a.award_amount)} SVPP${enr}`));
-  const st=el("div","status"); st.append(el("span","","Queued")); left.append(st);
+  const st=el("div","status"); st.setAttribute("aria-live","polite"); st.append(el("span","","Waiting")); left.append(st);
   const sc=el("div","sc");
   h.append(left, sc);
   const feed=el("div","feed");
   const facts=el("div","facts");
-  const email=el("div","email"); email.append(el("span","lbl","Draft first-touch email"), el("div","body"));
+  const email=el("div","email"); email.append(el("span","lbl","Drafted email"), el("div","body"));
   const foot=el("div","acc-f");
   c.append(h, feed, facts, email, foot);
   $("#accGrid").appendChild(c);
@@ -506,17 +537,17 @@ function feedAdd(id, node){
 function onActivity(ev){
   const id=ev.id;
   if(ev.kind==="search"){
-    const n=el("div","ev search"); n.append(el("span","ic","⌕"), el("span","q",ev.text)); feedAdd(id,n);
+    const n=el("div","ev search"); n.append(icon("search"), el("span","q",ev.text)); feedAdd(id,n);
     setStatus(id,"Searching the web",true);
   }else if(ev.kind==="results"){
-    const n=el("div","ev"); n.append(el("span","ic","↳"));
+    const n=el("div","ev"); n.append(icon("results"));
     const d=el("div","doms"); (ev.results||[]).forEach(r=>{ const s=el("span","dom",r.domain); s.title=r.title; d.appendChild(s); });
     n.appendChild(d); feedAdd(id,n);
     setStatus(id,"Reading results",true);
   }else if(ev.kind==="fetch"){
-    const n=el("div","ev"); n.append(el("span","ic","→"), el("span","mini","Reading "+ev.text)); feedAdd(id,n);
+    const n=el("div","ev"); n.append(icon("page"), el("span","mini","Reading "+ev.text)); feedAdd(id,n);
   }else if(ev.kind==="note"){
-    const n=el("div","ev note"); n.append(el("span","ic","·"), el("span","",ev.text)); feedAdd(id,n);
+    const n=el("div","ev note"); n.append(icon("note"), el("span","",ev.text)); feedAdd(id,n);
   }
 }
 function factRow(k, content){
@@ -530,7 +561,7 @@ function renderProfile(id, p, meta){
   setStatus(id, p.entity_type + (p.website_domain? " · "+p.website_domain : ""), false);
   const f=c.querySelector(".facts"); f.innerHTML="";
   f.appendChild(factRow("Summary", p.summary));
-  if(p.grant_use_plan) f.appendChild(factRow("SVPP plan", p.grant_use_plan));
+  if(p.grant_use_plan) f.appendChild(factRow("Grant plan", p.grant_use_plan));
   const ppl=el("div");
   (p.contacts||[]).forEach(x=>{
     const d=el("div","person"); d.append(el("b","",x.name), el("span","ti"," · "+x.title));
@@ -562,7 +593,7 @@ function renderScore(ev){
   Object.assign(a,{score:ev.score, wedge:ev.wedge, wedge_reason:ev.wedge_reason, routed_to:ev.routed_to, why_now:ev.why_now});
   const sc=a.el.querySelector(".sc"); sc.innerHTML="";
   const top=el("div"); top.append(el("span","score",String(ev.score.total)), el("span","tier "+ev.score.tier,ev.score.tier));
-  const bar=el("div","bar");
+  const bar=el("div","bar"); bar.setAttribute("role","img"); bar.setAttribute("aria-label",`Timing ${ev.score.timing} of 40, fit ${ev.score.fit} of 35, intent ${ev.score.intent} of 25`);
   [["timing",ev.score.timing],["fit",ev.score.fit],["intent",ev.score.intent]].forEach(([k,v])=>{
     const i=el("i"); i.style.width=v+"%"; i.style.background=`var(--${k})`; i.title=`${k} ${v}`; bar.appendChild(i); });
   const lg=el("div","legend"); lg.textContent=`Timing ${ev.score.timing} · Fit ${ev.score.fit} · Intent ${ev.score.intent}`;
@@ -588,7 +619,9 @@ function renderPipeline(ev){
   ev.accounts.forEach((a,i)=>{
     const p=a.profile||{}; const c=(p.contacts||[])[0];
     const tr=el("tr","row");
-    const acct=el("td"); acct.append(el("b","",a.display_name)); acct.append(el("div","mini",`${a.state}${a.enrollment? " · "+fmtInt(a.enrollment)+" students":""}${p.website_domain? " · "+p.website_domain:""}`));
+    const acct=el("td"); const rb=el("button","rowbtn"); rb.type="button"; rb.setAttribute("aria-expanded","false");
+    rb.append(icon("chevron","chev"), el("span","",a.display_name)); acct.append(rb);
+    acct.append(el("div","sub2",`${a.state}${a.enrollment? " · "+fmtInt(a.enrollment)+" students":""}${p.website_domain? " · "+p.website_domain:""}`));
     const scoreTd=el("td","num"); scoreTd.append(el("b","",String(a.score.total)), el("span","tier "+a.score.tier,a.score.tier));
     const buyer=el("td"); if(c){ buyer.append(el("div","",c.name), el("div","mini",c.title+(c.email? " · "+c.email:""))); } else buyer.append(el("span","mini","—"));
     tr.append(el("td","mini",String(i+1)), acct, scoreTd, el("td","",a.wedge), buyer, el("td","",a.routed_to), el("td","num",money(a.award_amount)));
@@ -603,11 +636,12 @@ function renderPipeline(ev){
     const srcs=el("div"); (p.sources||[]).slice(0,8).forEach(u=>{ const s=safeUrl(u); if(!s) return; const l=el("a","",new URL(s).hostname.replace(/^www\./,"")); l.href=s; l.target="_blank"; l.rel="noopener"; srcs.append(l, el("span",""," · ")); });
     left.appendChild(srcs);
     const right=el("div"); const hd=el("h4","","Outreach draft ");
-    const cp=el("button","btn","Copy email"); cp.style.cssText="padding:2px 8px;font-size:11px;margin-left:6px";
+    const cp=el("button","btn sm","Copy email"); cp.type="button"; cp.style.marginLeft="8px";
     cp.onclick=e=>{ e.stopPropagation(); copy(a.email||""); };
     hd.appendChild(cp); right.append(hd, el("pre","",a.email||"(no draft)"));
     g.append(left,right); td.appendChild(g); det.appendChild(td);
-    tr.onclick=()=>{ det.hidden=!det.hidden; };
+    const toggle=()=>{ det.hidden=!det.hidden; rb.setAttribute("aria-expanded", String(!det.hidden)); };
+    rb.onclick=e=>{ e.stopPropagation(); toggle(); }; tr.onclick=toggle;
     body.append(tr, det);
   });
   $("#n-pipe").textContent = ev.accounts.length;
@@ -627,6 +661,7 @@ async function copy(text){
 }
 $("#copyTsv").onclick=()=>copy(toTSV(state.companies));
 $("#pushBtn").onclick=async()=>{
+  if(!confirm(`Create or update ${state.companies.length} companies and follow-up tasks in your HubSpot account?`)) return;
   $("#pushBtn").disabled=true;
   const r=await fetch("/api/push",{method:"POST"}); const j=await r.json();
   $("#pushBtn").disabled=false;
@@ -637,10 +672,11 @@ $("#pushBtn").onclick=async()=>{
 function handle(ev){
   switch(ev.type){
     case "run":
-      $("#runInfo").textContent = ev.mode==="replay" ? `replay · ${ev.source}` : `live · ${ev.models? ev.models.research : ""}`;
+      $("#runInfo").textContent = ev.mode==="replay" ? "Replay of a recorded run" : `Live · ${ev.models? ev.models.research : ""}`;
+      if(ev.mode==="replay"){ $("#keyPill").textContent="Replaying a recorded run"; $("#keyPill").className="pill replay"; }
       break;
     case "stage": setStage(ev.stage, ev.status, ev.summary);
-      if(ev.status==="running") log(ev.stage, "▶ "+STAGES.find(s=>s.id===ev.stage).nm);
+      if(ev.status==="running") log(ev.stage, STAGES.find(s=>s.id===ev.stage).nm);
       break;
     case "log": log(ev.stage, ev.msg, ev.level); break;
     case "awards": addAwards(ev.rows); break;
@@ -652,34 +688,59 @@ function handle(ev){
     case "research_activity": onActivity(ev); break;
     case "research_done":
       renderProfile(ev.id, ev.profile, ev);
-      log("research", `✓ ${state.accounts[ev.id]?.display_name}: ${ev.profile.contacts.length} buyers, ${ev.profile.sources.length} sources, ${ev.searches} searches`);
+      log("research", `Done: ${state.accounts[ev.id]?.display_name}, ${ev.profile.contacts.length} buyers, ${ev.profile.sources.length} sources, ${ev.searches} searches`);
       break;
-    case "research_error": setStatus(ev.id,"Research failed: "+ev.msg,false); log("research", ev.msg, "error"); break;
+    case "research_error": setStatus(ev.id,"Research didn't finish for this account. The others continue.",false); log("research", ev.msg, "error"); break;
     case "meter":
       state.cost=ev.cost_usd; state.searches=ev.searches;
       $("#k-cost").textContent="$"+ev.cost_usd.toFixed(2); $("#k-search").textContent=ev.searches; break;
     case "scored": renderScore(ev); break;
     case "draft_start": state.accounts[ev.id]?.el.classList.add("drafting"); break;
     case "draft_delta": draftDelta(ev.id, ev.text); break;
-    case "draft_done": draftDone(ev.id, ev.email); log("draft","✉ "+state.accounts[ev.id]?.display_name); break;
-    case "done": renderPipeline(ev); finish(true); break;
-    case "error": log("error", ev.msg, "error"); finish(false); break;
+    case "draft_done": draftDone(ev.id, ev.email); log("draft","Email drafted: "+state.accounts[ev.id]?.display_name); break;
+    case "done": renderPipeline(ev); finish(true, ev); break;
+    case "error": log("error", ev.msg, "error"); finish(false, ev); break;
   }
 }
 
-function finish(ok){
+function finish(ok, ev){
   clearInterval(tick); tick=null;
-  $("#runBtn").disabled=false; $("#runBtn").textContent="Run again";
+  document.body.classList.remove("running");
+  // The finished result is the hero now; starting over becomes the quiet option.
+  const rb=$("#runBtn"); rb.disabled=false; rb.textContent="Run again"; rb.className="btn";
   if(es){ es.close(); es=null; }
-  if(ok){ log("export","Pipeline ready for HubSpot"); follow("pipeline"); }
+  const ban=$("#banner"); ban.innerHTML="";
+  const msg=el("div","msg");
+  if(ok){
+    log("export","Pipeline ready for HubSpot");
+    const list=(ev && ev.accounts)||state.final||[];
+    const tierA=list.filter(a=>a.score && a.score.tier==="A");
+    const dollars=tierA.reduce((n,a)=>n+Number(a.award_amount||0),0);
+    const s=(ev && ev.summary)||{};
+    msg.append(el("b","",`${tierA.length} Tier A accounts ready for HubSpot`),
+      `${s.awards||state.awards} awards in, ${list.length} researched accounts out: ${moneyShort(dollars)} in Tier A grant money, ${state.contacts} named buyers, ${list.filter(a=>a.email).length} drafted emails. Took ${Math.round(s.seconds||0)}s and $${Number(s.cost_usd||state.cost||0).toFixed(2)} in AI costs.`);
+    const acts=el("div","acts");
+    const dl=el("a","btn primary","Download companies CSV"); dl.href="/api/export/companies.csv";
+    const view=el("button","btn","See the pipeline"); view.type="button"; view.onclick=()=>{ showPane("pipeline"); $(".main .card").scrollIntoView({block:"start"}); };
+    acts.append(dl, view);
+    ban.append(msg, acts); ban.className="banner ok on";
+    showPane("pipeline");
+  } else {
+    msg.append(el("b","","The run stopped before it finished"),
+      ((ev && ev.msg) ? ev.msg+". " : "")+(status && status.replay_available ? "Check the API key and network, or switch to Replay to show the last recorded run." : "Check the API key and network, then run again."));
+    ban.append(msg); ban.className="banner err on";
+  }
 }
 
 async function start(){
+  if(state && state.final && !confirm("Start a new run? The current results will be cleared from this screen.")) return;
   resetState();
+  document.body.classList.add("running");
+  $("#runBtn").className="btn primary";
   $("#runBtn").disabled=true; $("#runBtn").textContent="Running…";
   const r = await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({mode, top_n:Number($("#topN").value), speed: 1})});
-  if(!r.ok){ const j=await r.json(); toast(j.detail||"Could not start"); $("#runBtn").disabled=false; $("#runBtn").textContent="Run pipeline"; return; }
+  if(!r.ok){ const j=await r.json(); document.body.classList.remove("running"); toast(j.detail||"Could not start the run"); $("#runBtn").disabled=false; $("#runBtn").textContent="Run pipeline"; return; }
   runStart=Date.now();
   tick=setInterval(()=>{ const s=(Date.now()-runStart)/1000; $("#k-time").textContent = s<60? s.toFixed(0)+"s" : Math.floor(s/60)+"m "+String(Math.floor(s%60)).padStart(2,"0")+"s"; },250);
   lastI = -1; connect();
@@ -693,6 +754,13 @@ function connect(){
   es.onerror = ()=>{ if(es){ es.close(); es=null; } if(tick) setTimeout(connect, 1000); };
 }
 $("#runBtn").onclick=start;
+function setPresent(on){
+  document.documentElement.classList.toggle("present", on);
+  $("#presentBtn").setAttribute("aria-pressed", String(on));
+  try{ localStorage.setItem("present", on ? "1" : "0"); }catch(e){}
+}
+$("#presentBtn").onclick=()=>setPresent(!document.documentElement.classList.contains("present"));
+try{ if(localStorage.getItem("present")==="1") setPresent(true); }catch(e){}
 
 document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>{
   if(b.disabled) return;
@@ -710,7 +778,7 @@ async function loadStatus(){
   else { pill.textContent="No API key, replay only"; pill.className="pill replay"; }
   if(!status.has_key && status.replay_available){ rep.click(); }
   const ban=$("#banner");
-  if(!status.has_key && !status.replay_available){ ban.textContent="ANTHROPIC_API_KEY isn't set and there's no recorded run. Add the key to .env and restart the server."; ban.classList.add("on"); $("#runBtn").disabled=true; }
+  if(!status.has_key && !status.replay_available){ ban.textContent="No Anthropic API key found and no recorded run to replay. Add ANTHROPIC_API_KEY to the .env file, then restart the server."; ban.className="banner on"; $("#runBtn").disabled=true; }
 }
 resetState(); loadStatus();
 </script>

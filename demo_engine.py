@@ -520,7 +520,7 @@ class Run:
 
     def _stage_ingest(self) -> list[dict]:
         self._stage("ingest", "running")
-        self.log("ingest", "Source: cops.usdoj.gov  2025 SVPP award list (PDF)")
+        self.log("ingest", "Source: DOJ COPS Office, 2025 School Violence Prevention Program award list (PDF)")
         if not GRANTEES_CSV.exists():
             import parse_awards
             self.log("ingest", "Downloading + parsing award PDF (character-level table reconstruction)")
@@ -528,7 +528,7 @@ class Run:
         with open(GRANTEES_CSV, newline="") as f:
             grantees = list(csv.DictReader(f))
         total = sum(int(g["award_amount"]) for g in grantees)
-        self.log("ingest", f"Parsed {len(grantees)} awards, ${total:,} total -- reconciles to the PDF summary page")
+        self.log("ingest", f"{len(grantees)} awards, ${total:,} in total, matching the PDF's own summary page")
         for i in range(0, len(grantees), 24):     # stream the table in so it visibly fills
             self.emit("awards", rows=grantees[i:i + 24])
             time.sleep(0.12)
@@ -538,21 +538,20 @@ class Run:
 
     def _stage_reference(self, grantees: list[dict]) -> dict:
         self._stage("reference", "running")
-        self.log("reference", "Joining NCES Common Core of Data (Urban Institute Education Data API)")
+        self.log("reference", "Loading the federal school district directory (NCES, via the Urban Institute)")
         if not DISTRICTS_CSV.exists():
             import nces
             nces.main()
         by_state = match.load_districts_by_state()
         n = sum(len(v) for v in by_state.values())
-        self.log("reference", f"{n:,} district records loaded across {len(by_state)} states "
-                              f"(enrollment, school count, county, LEA ID)")
+        self.log("reference", f"{n:,} districts across {len(by_state)} states, with enrollment and school counts")
         time.sleep(0.6)
         self._stage("reference", "done", districts=n, states=len(by_state))
         return by_state
 
     def _stage_match(self, grantees: list[dict], by_state: dict) -> list[dict]:
         self._stage("match", "running")
-        self.log("match", "Entity resolution: grant recipient name -> NCES district record")
+        self.log("match", "Matching each grant recipient to its school district")
         resolved, to_adjudicate = [], []
         for g in grantees:
             scored = match.best_candidates(g["recipient"], by_state.get(g["state"], []))
@@ -561,19 +560,18 @@ class Run:
                    "candidates": scored}
             resolved.append(rec)
             if decision == "auto":
-                self._attach(rec, scored[0][1], "auto", "core-name match")
+                self._attach(rec, scored[0][1], "auto", "same name")
             elif decision == "adjudicate":
                 to_adjudicate.append(rec)
             else:
                 rec["method"] = "review"
-                rec["reason"] = ("government / agency recipient" if match.looks_non_district(g["recipient"])
-                                 else "no confident NCES candidate")
+                rec["reason"] = ("a city, county or agency, not a school district" if match.looks_non_district(g["recipient"])
+                                 else "no likely school district found")
         auto = [r for r in resolved if r["decision"] == "auto"]
         for i in range(0, len(auto), 20):
             self.emit("matches", rows=[self._match_view(r) for r in auto[i:i + 20]])
             time.sleep(0.08)
-        self.log("match", f"{len(auto)} auto-matched on normalized core name; "
-                          f"{len(to_adjudicate)} ambiguous -> Claude ({ADJUDICATION_MODEL})")
+        self.log("match", f"{len(auto)} matched by name; {len(to_adjudicate)} unclear ones sent to Claude")
 
         def adjudicate(rec):
             chosen, reason = match.adjudicate_with_claude(
@@ -631,7 +629,7 @@ class Run:
                 "number_of_schools": r.get("number_of_schools"), "city": r.get("city"),
                 "county": r.get("county"),
             })
-        self.log("research", f"Research queue: top {len(queue)} of {len(matched)} matched accounts "
+        self.log("research", f"Researching the top {len(queue)} of {len(matched)} matched accounts, ranked "
                              f"by award size, then enrollment")
         self.emit("queue", accounts=queue)
         return queue
@@ -639,7 +637,7 @@ class Run:
     # --- research ------------------------------------------------------------
     def _stage_research(self, queue: list[dict]) -> None:
         self._stage("research", "running")
-        self.log("research", f"Claude ({RESEARCH_MODEL}) + live web search, {RESEARCH_WORKERS} accounts in parallel")
+        self.log("research", f"Claude is searching the web, {RESEARCH_WORKERS} accounts at a time")
         with ThreadPoolExecutor(max_workers=RESEARCH_WORKERS) as pool:
             futures = {pool.submit(self._research_one, a): a for a in queue}
             for fut in as_completed(futures):
@@ -809,7 +807,7 @@ class Run:
     def _stage_draft(self, queue: list[dict]) -> None:
         self._stage("draft", "running")
         ready = sorted((a for a in queue if a.get("score")), key=lambda a: -a["score"]["total"])
-        self.log("draft", f"Claude ({DRAFT_MODEL}) drafting first-touch emails from the research")
+        self.log("draft", "Claude is drafting a first email for each account from its research")
         with ThreadPoolExecutor(max_workers=RESEARCH_WORKERS) as pool:
             for fut in as_completed([pool.submit(self._draft_one, a) for a in ready]):
                 try:
@@ -860,7 +858,7 @@ class Run:
         self.accounts = final
         companies = [company_row(a) for a in final]
         contacts = [c for a in final for c in contact_rows(a)]
-        self.log("export", f"{len(companies)} companies + {len(contacts)} contacts mapped to HubSpot import columns")
+        self.log("export", f"{len(companies)} companies and {len(contacts)} contacts formatted for HubSpot import")
         time.sleep(0.4)
         self._stage("export", "done", companies=len(companies), contacts=len(contacts))
         matched = sum(1 for r in resolved if r.get("leaid"))
