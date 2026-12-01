@@ -5,3 +5,5 @@ requests==2.34.2
 anthropic==2.14.0
 streamlit==1.67.0
 python-dotenv==1.2.4
+fastapi==0.165.0
+uvicorn==0.54.0

@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grant → Pipeline</title>
+<style>
+:root{
+  --bg:#0a0e16; --panel:#111725; --panel2:#161e2e; --line:#222c3f; --line2:#2c384f;
+  --text:#e6eaf2; --muted:#8a96ab; --dim:#5d6a80;
+  --accent:#7aa2ff; --ai:#e08a5f; --ok:#3ccf91; --warn:#f2b84b; --bad:#f06b6b;
+  --a:#3ccf91; --b:#7aa2ff; --c:#8a96ab;
+  --timing:#e08a5f; --fit:#7aa2ff; --intent:#3ccf91;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+.wrap{max-width:1440px;margin:0 auto;padding:20px 24px 40px}
+
+/* header */
+header{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.mark{width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,var(--ai),var(--accent));display:grid;place-items:center;font-weight:800;color:#0a0e16}
+.brand h1{font-size:19px;margin:0;letter-spacing:-.01em}
+.brand p{margin:1px 0 0;color:var(--muted);font-size:12.5px}
+.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:3px}
+.seg button{background:none;border:0;color:var(--muted);padding:6px 12px;border-radius:6px}
+.seg button.on{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 8px;font:inherit}
+.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-radius:9px;padding:8px 14px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:#08101f;border-color:var(--accent);font-weight:650}
+.btn.primary:disabled{opacity:.5;cursor:wait}
+.pill{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
+.pill.live{color:var(--ok);border-color:#1f5a44}
+.pill.replay{color:var(--warn);border-color:#5c4a22}
+
+/* stage rail */
+.rail{display:grid;grid-template-columns:repeat(7,1fr);gap:0;margin:22px 0 14px;position:relative}
+.stage{position:relative;padding:0 6px;text-align:left;cursor:pointer;background:none;border:0;color:inherit}
+.stage .dot{width:28px;height:28px;border-radius:50%;border:2px solid var(--line2);background:var(--bg);display:grid;place-items:center;font-size:12px;color:var(--dim);position:relative;z-index:2;font-weight:700}
+.stage::before{content:"";position:absolute;top:13px;left:34px;right:-6px;height:2px;background:var(--line);z-index:1}
+.stage:last-child::before{display:none}
+.stage .nm{margin-top:8px;font-weight:600;font-size:13px}
+.stage .sub{color:var(--dim);font-size:12px;min-height:17px;margin-top:1px}
+.stage .ai{font-size:10px;letter-spacing:.06em;color:var(--ai);border:1px solid #5a3727;border-radius:4px;padding:0 4px;margin-left:5px;vertical-align:1px}
+.stage.running .dot{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 5px rgba(122,162,255,.12);animation:pulse 1.4s infinite}
+.stage.done .dot{border-color:var(--ok);background:var(--ok);color:#06140e}
+.stage.done::before{background:linear-gradient(90deg,var(--ok),var(--line))}
+.stage.done .sub{color:var(--muted)}
+.stage.sel .nm{color:var(--accent)}
+@keyframes pulse{50%{box-shadow:0 0 0 9px rgba(122,162,255,.04)}}
+
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+.kpi .l{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+.kpi .v{font-size:21px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.kpi .v small{font-size:12px;color:var(--muted);font-weight:500}
+
+/* layout */
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:13px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);padding:6px 8px 0;overflow-x:auto;scrollbar-width:none}
+.tab{white-space:nowrap}
+.tab{background:none;border:0;color:var(--muted);padding:9px 12px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--text);border-color:var(--accent)}
+.tab .n{color:var(--dim);font-size:12px;margin-left:4px}
+.tabs .sp{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--dim);font-size:12px;padding-bottom:6px}
+.pane{display:none;padding:14px;min-height:560px} .pane.on{display:block}
+.empty{color:var(--dim);text-align:center;padding:120px 20px}
+.empty b{color:var(--muted);display:block;font-size:16px;margin-bottom:6px}
+
+/* tables */
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{position:sticky;top:0;background:var(--panel);text-align:left;color:var(--muted);font-weight:500;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;padding:7px 8px;border-bottom:1px solid var(--line)}
+.tbl td{padding:7px 8px;border-bottom:1px solid #1a2233;vertical-align:top}
+.tbl tr.new td{animation:flash 1.2s ease-out}
+@keyframes flash{from{background:rgba(122,162,255,.14)}to{background:transparent}}
+.scroll{max-height:540px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:5px;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
+.badge.auto{color:var(--ok);border-color:#1f5a44}
+.badge.claude{color:var(--ai);border-color:#5a3727}
+.badge.reject,.badge.review{color:var(--warn);border-color:#5c4a22}
+.arrow{color:var(--dim);margin:0 4px}
+.reason{color:var(--muted);font-size:12px}
+
+.split3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel2)}
+.stat .v{font-size:22px;font-weight:700}
+.stat .l{color:var(--muted);font-size:12px}
+.stat.ai{border-color:#5a3727}
+
+/* research cards */
+.acc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(400px,100%),1fr));gap:12px}
+.acc{border:1px solid var(--line);border-radius:12px;background:var(--panel2);display:flex;flex-direction:column;min-height:300px;overflow:hidden}
+.acc.active{border-color:#3a4f7d;box-shadow:0 0 0 1px rgba(122,162,255,.15)}
+.acc-h{padding:11px 13px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.acc-h .t{font-weight:650;font-size:14px;line-height:1.25}
+.acc-h .m{color:var(--muted);font-size:12px;margin-top:2px}
+.acc-h .sc{margin-left:auto;text-align:right}
+.score{font-size:22px;font-weight:800;line-height:1}
+.tier{font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:4px;vertical-align:3px}
+.tier.A{background:rgba(60,207,145,.15);color:var(--a)} .tier.B{background:rgba(122,162,255,.15);color:var(--b)} .tier.C{background:rgba(138,150,171,.15);color:var(--c)}
+.status{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.spin{width:10px;height:10px;border:2px solid var(--line2);border-top-color:var(--ai);border-radius:50%;animation:sp .8s linear infinite;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
+.feed{padding:9px 13px;display:flex;flex-direction:column;gap:5px;max-height:190px;overflow:auto;font-size:12.5px}
+.ev{display:flex;gap:7px;align-items:flex-start;animation:in .35s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(3px)}}
+.ev .ic{flex:none;width:16px;text-align:center;color:var(--dim)}
+.ev.search .q{color:var(--text);background:#1b2438;border:1px solid var(--line2);border-radius:6px;padding:1px 7px;font-family:var(--mono);font-size:11.5px}
+.ev.note{color:var(--muted);font-style:italic}
+.doms{display:flex;flex-wrap:wrap;gap:4px}
+.dom{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.facts{padding:10px 13px;border-top:1px solid var(--line);display:none;font-size:12.5px}
+.acc.has-profile .facts{display:block}
+.acc.has-profile .feed{display:none}
+.acc.has-profile.trail .feed{display:flex;max-height:220px}
+.trail-btn{background:none;border:0;color:var(--accent);padding:0;font-size:11.5px;margin-left:auto}
+.f-row{display:grid;grid-template-columns:92px 1fr;gap:8px;padding:3px 0}
+.f-row .k{color:var(--dim);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;padding-top:1px}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:11.5px;border:1px solid var(--line2);border-radius:5px;padding:0 6px;color:var(--text)}
+.person{line-height:1.35}
+.person .ti{color:var(--muted)}
+.bar{display:flex;height:7px;border-radius:4px;overflow:hidden;background:#1a2233;margin-top:5px;width:150px;margin-left:auto}
+.bar i{display:block;height:100%}
+.legend{font-size:10.5px;color:var(--dim);margin-top:3px}
+.legend b{font-weight:600}
+.acc-f{margin-top:auto;padding:8px 13px;border-top:1px solid var(--line);color:var(--dim);font-size:11.5px;display:flex;gap:12px;flex-wrap:wrap}
+.route{font-size:12px;margin-top:4px}
+.route b{color:var(--text)}
+.email{display:none;margin:0 13px 11px;border:1px solid var(--line2);border-radius:8px;background:#0e1422;padding:9px 11px;font-size:12.5px;white-space:pre-wrap;line-height:1.5}
+.acc.has-email .email,.acc.drafting .email{display:block}
+.email .lbl{font-size:10.5px;color:var(--ai);letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px;display:block}
+.cursor::after{content:"▍";color:var(--ai);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* pipeline */
+.exportbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.exportbar .note{color:var(--muted);font-size:12px;margin-left:auto}
+.pipe td{vertical-align:middle}
+.pipe tr.row{cursor:pointer} .pipe tr.row:hover td{background:#141c2b}
+.pipe tr.detail td{background:#0e1422;padding:12px 14px}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.detail-grid h4{margin:0 0 6px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:500}
+.detail-grid pre{white-space:pre-wrap;margin:0;font:inherit;font-size:12.5px;line-height:1.5}
+.why li{margin:2px 0}
+.mini{font-size:11.5px;color:var(--muted)}
+.howto{margin-top:14px;border:1px dashed var(--line2);border-radius:10px;padding:10px 14px;color:var(--muted);font-size:12.5px}
+.howto ol{margin:6px 0 0;padding-left:18px}
+.howto code{font-family:var(--mono);font-size:11.5px;color:var(--text)}
+
+/* log */
+.log{padding:10px 12px;font-family:var(--mono);font-size:11.5px;height:640px;overflow:auto;display:flex;flex-direction:column;gap:3px}
+.log .ln{display:grid;grid-template-columns:44px 74px 1fr;gap:6px;color:var(--muted);animation:in .3s ease-out}
+.log .ln .ts{color:var(--dim)}
+.log .ln .st{color:var(--accent)}
+.log .ln.ai .st{color:var(--ai)}
+.log .ln.warn{color:var(--warn)}
+.log .ln.err{color:var(--bad)}
+.log-h{padding:11px 13px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.log-h b{font-size:13px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line2);padding:9px 16px;border-radius:9px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+.toast.on{opacity:1}
+.banner{display:none;margin-top:14px;border:1px solid #5c4a22;background:rgba(242,184,75,.07);color:var(--warn);padding:9px 13px;border-radius:9px;font-size:13px}
+.banner.on{display:block}
+
+@media (max-width:1100px){
+  .main{grid-template-columns:minmax(0,1fr)}
+  .kpis{grid-template-columns:repeat(4,1fr)}
+  .rail{grid-template-columns:repeat(4,1fr);row-gap:16px}
+  .stage::before{display:none}
+  .log{height:320px}
+}
+@media (max-width:640px){
+  .wrap{padding:14px 16px}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .rail{grid-template-columns:repeat(2,1fr)}
+  .acc-grid{grid-template-columns:minmax(0,1fr)}
+  .tabs .sp{display:none}
+  .detail-grid,.split3{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="mark">G→P</div>
+      <div>
+        <h1>Grant → Pipeline</h1>
+        <p>Public award data → resolved, researched, scored accounts → HubSpot</p>
+      </div>
+    </div>
+    <div class="controls">
+      <span class="pill" id="keyPill">checking…</span>
+      <div class="seg" id="modeSeg">
+        <button data-mode="live" class="on">Live</button>
+        <button data-mode="replay">Replay</button>
+      </div>
+      <label class="mini">Accounts
+        <select id="topN"><option>3</option><option selected>5</option><option>8</option><option>12</option></select>
+      </label>
+      <button class="btn primary" id="runBtn">Run pipeline</button>
+    </div>
+  </header>
+  <div class="banner" id="banner"></div>
+
+  <nav class="rail" id="rail"></nav>
+
+  <section class="kpis">
+    <div class="kpi"><div class="l">Awards ingested</div><div class="v" id="k-awards">–</div></div>
+    <div class="kpi"><div class="l">Grant dollars</div><div class="v" id="k-dollars">–</div></div>
+    <div class="kpi"><div class="l">Matched to NCES</div><div class="v" id="k-match">–</div></div>
+    <div class="kpi"><div class="l">Accounts researched</div><div class="v" id="k-research">–</div></div>
+    <div class="kpi"><div class="l">Live web searches</div><div class="v" id="k-search">–</div></div>
+    <div class="kpi"><div class="l">Buyers found</div><div class="v" id="k-contacts">–</div></div>
+    <div class="kpi"><div class="l">AI cost</div><div class="v" id="k-cost">–</div></div>
+    <div class="kpi"><div class="l">Elapsed</div><div class="v" id="k-time">–</div></div>
+  </section>
+
+  <div class="main">
+    <section class="card">
+      <div class="tabs" id="tabs">
+        <button class="tab on" data-pane="awards">Awards<span class="n" id="n-awards"></span></button>
+        <button class="tab" data-pane="match">Entity resolution<span class="n" id="n-match"></span></button>
+        <button class="tab" data-pane="research">AI research<span class="n" id="n-research"></span></button>
+        <button class="tab" data-pane="pipeline">Pipeline → HubSpot<span class="n" id="n-pipe"></span></button>
+        <label class="sp"><input type="checkbox" id="follow" checked> follow live</label>
+      </div>
+
+      <div class="pane on" id="pane-awards">
+        <div class="empty" id="awardsEmpty"><b>Press “Run pipeline”.</b>The DOJ COPS 2025 School Violence Prevention Program award list streams in here.</div>
+        <div class="scroll" id="awardsWrap" hidden>
+          <table class="tbl"><thead><tr><th>#</th><th>State</th><th>Recipient</th><th class="num">Award</th></tr></thead><tbody id="awardsBody"></tbody></table>
+        </div>
+      </div>
+
+      <div class="pane" id="pane-match">
+        <div class="split3">
+          <div class="stat"><div class="v" id="m-auto">0</div><div class="l">Auto-matched (core name)</div></div>
+          <div class="stat ai"><div class="v" id="m-claude">0</div><div class="l">Resolved by Claude</div></div>
+          <div class="stat"><div class="v" id="m-review">0</div><div class="l">Human review queue</div></div>
+        </div>
+        <div class="scroll">
+          <table class="tbl"><thead><tr><th>Method</th><th>Grant recipient → NCES district</th><th class="num">Students</th><th>Why</th></tr></thead><tbody id="matchBody"></tbody></table>
+        </div>
+      </div>
+
+      <div class="pane" id="pane-research">
+        <div class="empty" id="researchEmpty"><b>Waiting for entity resolution.</b>The top accounts get researched live on the web by Claude.</div>
+        <div class="acc-grid" id="accGrid"></div>
+      </div>
+
+      <div class="pane" id="pane-pipeline">
+        <div class="empty" id="pipeEmpty"><b>Not finished yet.</b>The ranked, CRM-ready pipeline lands here.</div>
+        <div id="pipeWrap" hidden>
+          <div class="exportbar">
+            <a class="btn primary" id="dlCompanies" href="/api/export/companies.csv">⬇ HubSpot companies CSV</a>
+            <a class="btn" id="dlContacts" href="/api/export/contacts.csv">⬇ HubSpot contacts CSV</a>
+            <button class="btn" id="copyTsv">Copy table</button>
+            <button class="btn" id="pushBtn" hidden>Push to HubSpot</button>
+            <span class="note" id="pipeNote"></span>
+          </div>
+          <div class="scroll" style="max-height:none">
+            <table class="tbl pipe"><thead><tr><th>#</th><th>Account</th><th class="num">Score</th><th>Lead with</th><th>Primary buyer</th><th>Routed to</th><th class="num">Award</th></tr></thead><tbody id="pipeBody"></tbody></table>
+          </div>
+          <div class="howto"><b style="color:var(--text)">Into HubSpot in ~60 seconds:</b>
+            <ol>
+              <li>Contacts → Import → <i>Start an import</i> → <i>File from computer</i> → <i>Multiple files with associations</i>.</li>
+              <li>Upload <code>hubspot_companies_svpp.csv</code> (Companies) and <code>hubspot_contacts_svpp.csv</code> (Contacts); common column = <code>Company Domain Name</code>.</li>
+              <li>Standard columns auto-map. For Grant Amount, Signal Score, Why Now, Product Wedge, Routed To, Outreach Draft: choose <i>Create new property</i> once — they map automatically next time.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="card">
+      <div class="log-h"><b>Activity</b><span class="mini" id="runInfo"></span></div>
+      <div class="log" id="log"></div>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const STAGES = [
+  {id:"ingest",   nm:"Ingest awards",      ai:false},
+  {id:"reference",nm:"Reference data",     ai:false},
+  {id:"match",    nm:"Entity resolution",  ai:true},
+  {id:"research", nm:"Web research",       ai:true},
+  {id:"score",    nm:"Score & route",      ai:false},
+  {id:"draft",    nm:"Draft outreach",     ai:true},
+  {id:"export",   nm:"CRM export",         ai:false},
+];
+const STAGE_PANE = {ingest:"awards",reference:"awards",match:"match",research:"research",score:"research",draft:"research",export:"pipeline"};
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; };
+const money = n => "$" + Math.round(Number(n)).toLocaleString();
+const moneyShort = n => n>=1e6 ? "$"+(n/1e6).toFixed(1)+"M" : n>=1e3 ? "$"+Math.round(n/1e3)+"K" : "$"+n;
+const fmtInt = n => (n==null||n===""||isNaN(Number(n))) ? "–" : Number(n).toLocaleString();
+const safeUrl = u => /^https?:\/\//i.test(u||"") ? u : null;
+
+let mode = "live", status = null, es = null, state = null, tick = null, runStart = 0;
+
+function resetState(){
+  state = {awards:0, dollars:0, matchCounts:{auto:0,claude:0,review:0}, matchTotal:0, matched:0,
+           accounts:{}, researched:0, searches:0, contacts:0, cost:0, final:null, companies:[], contactsRows:[]};
+  $("#rail").innerHTML = "";
+  STAGES.forEach((s,i)=>{
+    const b = el("button","stage"); b.dataset.stage=s.id;
+    const d = el("div","dot",String(i+1));
+    const nm = el("div","nm",s.nm); if(s.ai){ nm.appendChild(el("span","ai","AI")); }
+    b.append(d, nm, el("div","sub",""));
+    b.onclick = ()=>{ $("#follow").checked=false; showPane(STAGE_PANE[s.id]); };
+    $("#rail").appendChild(b);
+  });
+  ["awardsBody","matchBody","accGrid","pipeBody","log"].forEach(id=>$("#"+id).innerHTML="");
+  ["k-awards","k-dollars","k-match","k-research","k-search","k-contacts","k-cost","k-time"].forEach(id=>$("#"+id).textContent="–");
+  ["n-awards","n-match","n-research","n-pipe"].forEach(id=>$("#"+id).textContent="");
+  ["m-auto","m-claude","m-review"].forEach(id=>$("#"+id).textContent="0");
+  $("#awardsEmpty").hidden=false; $("#awardsWrap").hidden=true;
+  $("#researchEmpty").hidden=false; $("#pipeEmpty").hidden=false; $("#pipeWrap").hidden=true;
+  showPane("awards");
+}
+
+function showPane(p){
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on", t.dataset.pane===p));
+  document.querySelectorAll(".pane").forEach(x=>x.classList.toggle("on", x.id==="pane-"+p));
+}
+function follow(p){ if($("#follow").checked) showPane(p); }
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{ $("#follow").checked=false; showPane(t.dataset.pane); });
+
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); setTimeout(()=>t.classList.remove("on"),2200); }
+
+function log(stage, msg, level){
+  const box = $("#log");
+  const ln = el("div","ln"+(level==="warn"?" warn":level==="error"?" err":""));
+  if(["match","research","draft"].includes(stage)) ln.classList.add("ai");
+  const secs = ((Date.now()-runStart)/1000).toFixed(1)+"s";
+  ln.append(el("span","ts",secs), el("span","st",stage), el("span","",msg));
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.appendChild(ln);
+  if(atBottom) box.scrollTop = box.scrollHeight;
+}
+
+function setStage(id, st, summary){
+  const b = document.querySelector(`.stage[data-stage="${id}"]`); if(!b) return;
+  b.classList.remove("running","done"); b.classList.add(st);
+  b.querySelector(".dot").textContent = st==="done" ? "✓" : String(STAGES.findIndex(s=>s.id===id)+1);
+  const sub = b.querySelector(".sub");
+  const s = summary||{};
+  const txt = {
+    ingest: s.awards ? `${s.awards} awards · ${s.states} states` : "parsing PDF…",
+    reference: s.districts ? `${fmtInt(s.districts)} districts` : "loading NCES…",
+    match: s.total ? `${s.matched}/${s.total} matched` : "resolving…",
+    research: s.researched!=null ? `${s.researched} accounts · ${s.sources} sources` : "searching the web…",
+    score: s.avg!=null ? `${s.tier_a} tier-A · avg ${s.avg}` : "scoring…",
+    draft: s.drafted!=null ? `${s.drafted} emails drafted` : "writing…",
+    export: s.companies!=null ? `${s.companies} co · ${s.contacts} contacts` : "mapping fields…",
+  }[id];
+  sub.textContent = txt;
+  if(st==="running") follow(STAGE_PANE[id]);
+}
+
+/* ---------- awards ---------- */
+function addAwards(rows){
+  $("#awardsEmpty").hidden=true; $("#awardsWrap").hidden=false;
+  const body=$("#awardsBody");
+  rows.forEach(r=>{
+    state.awards++; state.dollars += Number(r.award_amount);
+    const tr=el("tr","new");
+    tr.append(el("td","mini",String(state.awards)), el("td","",r.state), el("td","",r.recipient), el("td","num",money(r.award_amount)));
+    body.appendChild(tr);
+  });
+  $("#awardsWrap").scrollTop = $("#awardsWrap").scrollHeight;
+  $("#k-awards").textContent = state.awards; $("#n-awards").textContent = state.awards;
+  $("#k-dollars").textContent = moneyShort(state.dollars);
+}
+
+/* ---------- match ---------- */
+function addMatches(rows){
+  const body=$("#matchBody");
+  rows.forEach(r=>{
+    const kind = r.method==="auto"?"auto": r.method==="claude"?"claude": r.method==="claude_reject"?"reject":"review";
+    const label = {auto:"auto", claude:"Claude ✓", reject:"Claude ✗", review:"review"}[kind];
+    if(kind==="auto") state.matchCounts.auto++; else if(kind==="claude") state.matchCounts.claude++; else state.matchCounts.review++;
+    if(r.district) state.matched++;
+    state.matchTotal++;
+    const tr=el("tr","new");
+    const b=el("span","badge "+kind,label);
+    const who=el("td"); who.append(el("span","",r.recipient), el("span","mini"," · "+r.state));
+    if(r.district){ who.append(el("br"), el("span","arrow","↳"), el("span","",r.district)); }
+    tr.append(el("td","",null), who, el("td","num",fmtInt(r.enrollment)), el("td","reason",r.reason||""));
+    tr.firstChild.appendChild(b);
+    if(kind==="auto") body.appendChild(tr); else body.prepend(tr);
+  });
+  $("#m-auto").textContent=state.matchCounts.auto; $("#m-claude").textContent=state.matchCounts.claude;
+  $("#m-review").textContent=state.matchCounts.review;
+  $("#k-match").innerHTML = ""; $("#k-match").append(String(state.matched), el("small",""," / "+state.matchTotal));
+  $("#n-match").textContent = state.matched;
+}
+
+/* ---------- research cards ---------- */
+function makeCard(a){
+  $("#researchEmpty").hidden=true;
+  const c=el("article","acc"); c.id="acc-"+a.id;
+  const h=el("div","acc-h");
+  const left=el("div");
+  left.append(el("div","t",a.display_name));
+  const enr = a.enrollment ? ` · ${fmtInt(a.enrollment)} students` : "";
+  left.append(el("div","m",`${a.state} · ${money(a.award_amount)} SVPP${enr}`));
+  const st=el("div","status"); st.append(el("span","","Queued")); left.append(st);
+  const sc=el("div","sc");
+  h.append(left, sc);
+  const feed=el("div","feed");
+  const facts=el("div","facts");
+  const email=el("div","email"); email.append(el("span","lbl","Draft first-touch email"), el("div","body"));
+  const foot=el("div","acc-f");
+  c.append(h, feed, facts, email, foot);
+  $("#accGrid").appendChild(c);
+  state.accounts[a.id] = {...a, el:c};
+  $("#n-research").textContent = Object.keys(state.accounts).length;
+}
+function setStatus(id, text, spinning){
+  const c=state.accounts[id]?.el; if(!c) return;
+  const st=c.querySelector(".status"); st.innerHTML="";
+  if(spinning) st.appendChild(el("span","spin"));
+  st.appendChild(el("span","",text));
+}
+function feedAdd(id, node){
+  const f=state.accounts[id]?.el.querySelector(".feed"); if(!f) return;
+  f.appendChild(node); f.scrollTop=f.scrollHeight;
+}
+function onActivity(ev){
+  const id=ev.id;
+  if(ev.kind==="search"){
+    const n=el("div","ev search"); n.append(el("span","ic","⌕"), el("span","q",ev.text)); feedAdd(id,n);
+    setStatus(id,"Searching the web…",true);
+  }else if(ev.kind==="results"){
+    const n=el("div","ev"); n.append(el("span","ic","↳"));
+    const d=el("div","doms"); (ev.results||[]).forEach(r=>{ const s=el("span","dom",r.domain); s.title=r.title; d.appendChild(s); });
+    n.appendChild(d); feedAdd(id,n);
+    setStatus(id,"Reading results…",true);
+  }else if(ev.kind==="fetch"){
+    const n=el("div","ev"); n.append(el("span","ic","📄"), el("span","mini","reading "+ev.text)); feedAdd(id,n);
+  }else if(ev.kind==="note"){
+    const n=el("div","ev note"); n.append(el("span","ic","✦"), el("span","",ev.text)); feedAdd(id,n);
+  }
+}
+function factRow(k, content){
+  const r=el("div","f-row"); r.append(el("div","k",k));
+  const v=el("div"); if(typeof content==="string") v.textContent=content; else if(content) v.appendChild(content);
+  r.appendChild(v); return r;
+}
+function renderProfile(id, p, meta){
+  const a=state.accounts[id]; if(!a) return;
+  a.profile=p; const c=a.el; c.classList.add("has-profile"); c.classList.remove("active");
+  setStatus(id, p.entity_type + (p.website_domain? " · "+p.website_domain : ""), false);
+  const f=c.querySelector(".facts"); f.innerHTML="";
+  f.appendChild(factRow("Summary", p.summary));
+  if(p.grant_use_plan) f.appendChild(factRow("SVPP plan", p.grant_use_plan));
+  const ppl=el("div");
+  (p.contacts||[]).forEach(x=>{
+    const d=el("div","person"); d.append(el("b","",x.name), el("span","ti"," · "+x.title));
+    if(x.email){ d.append(el("br")); const m=el("span","mini",x.email); d.appendChild(m); }
+    ppl.appendChild(d);
+  });
+  f.appendChild(factRow("Buyers", (p.contacts||[]).length? ppl : "none published"));
+  const stack=el("div","chips"); (p.safety_stack||[]).forEach(s=>{ const ch=el("span","chip",s.vendor); ch.title=`${s.category}: ${s.evidence}`; stack.appendChild(ch); });
+  f.appendChild(factRow("Current stack", (p.safety_stack||[]).length? stack : "not found"));
+  if((p.procurement||[]).length){
+    const pr=el("div"); p.procurement.slice(0,3).forEach(x=>{ const d=el("div"); d.append(el("span","badge",x.status), el("span",""," "+x.title)); pr.appendChild(d); });
+    f.appendChild(factRow("Procurement", pr));
+  }
+  if((p.incidents||[]).length) f.appendChild(factRow("Signals", p.incidents.map(x=>x.summary).slice(0,2).join(" · ")));
+  const src=el("div","doms"); [...new Set((p.sources||[]).map(u=>{try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return null}}).filter(Boolean))].slice(0,8)
+    .forEach(d=>src.appendChild(el("span","dom",d)));
+  f.appendChild(factRow(`Sources (${(p.sources||[]).length})`, src));
+  const foot=c.querySelector(".acc-f"); foot.innerHTML="";
+  foot.append(el("span","",`${meta.searches} searches`), el("span","",`${meta.seconds}s`), el("span","",`$${Number(meta.cost_usd).toFixed(3)}`),
+              el("span","",`confidence ${Math.round((p.confidence||0)*100)}%`));
+  const tb=el("button","trail-btn","research trail ▾");
+  tb.onclick=()=>{ c.classList.toggle("trail"); tb.textContent = c.classList.contains("trail") ? "hide trail ▴" : "research trail ▾"; };
+  foot.appendChild(tb);
+  state.researched++; state.contacts += (p.contacts||[]).length;
+  $("#k-research").textContent=state.researched; $("#k-contacts").textContent=state.contacts;
+}
+function renderScore(ev){
+  const a=state.accounts[ev.id]; if(!a) return;
+  Object.assign(a,{score:ev.score, wedge:ev.wedge, wedge_reason:ev.wedge_reason, routed_to:ev.routed_to, why_now:ev.why_now});
+  const sc=a.el.querySelector(".sc"); sc.innerHTML="";
+  const top=el("div"); top.append(el("span","score",String(ev.score.total)), el("span","tier "+ev.score.tier,ev.score.tier));
+  const bar=el("div","bar");
+  [["timing",ev.score.timing],["fit",ev.score.fit],["intent",ev.score.intent]].forEach(([k,v])=>{
+    const i=el("i"); i.style.width=v+"%"; i.style.background=`var(--${k})`; i.title=`${k} ${v}`; bar.appendChild(i); });
+  const lg=el("div","legend"); lg.innerHTML=`<b style="color:var(--timing)">timing</b> ${ev.score.timing} · <b style="color:var(--fit)">fit</b> ${ev.score.fit} · <b style="color:var(--intent)">intent</b> ${ev.score.intent}`;
+  const rt=el("div","route"); rt.append(el("span","mini","lead with "), el("b","",ev.wedge), el("span","mini"," → "+ev.routed_to));
+  sc.append(top, bar, lg, rt);
+}
+function draftDelta(id, text){
+  const a=state.accounts[id]; if(!a) return;
+  a.el.classList.add("drafting"); const b=a.el.querySelector(".email .body");
+  b.classList.add("cursor"); b.textContent += text;
+}
+function draftDone(id, email){
+  const a=state.accounts[id]; if(!a) return;
+  a.email=email; a.el.classList.remove("drafting"); a.el.classList.add("has-email");
+  const b=a.el.querySelector(".email .body"); b.classList.remove("cursor"); b.textContent=email;
+}
+
+/* ---------- final pipeline ---------- */
+function renderPipeline(ev){
+  state.final = ev.accounts; state.companies = ev.companies||[]; state.contactsRows = ev.contacts||[];
+  $("#pipeEmpty").hidden=true; $("#pipeWrap").hidden=false;
+  const body=$("#pipeBody"); body.innerHTML="";
+  ev.accounts.forEach((a,i)=>{
+    const p=a.profile||{}; const c=(p.contacts||[])[0];
+    const tr=el("tr","row");
+    const acct=el("td"); acct.append(el("b","",a.display_name)); acct.append(el("div","mini",`${a.state}${a.enrollment? " · "+fmtInt(a.enrollment)+" students":""}${p.website_domain? " · "+p.website_domain:""}`));
+    const scoreTd=el("td","num"); scoreTd.append(el("b","",String(a.score.total)), el("span","tier "+a.score.tier,a.score.tier));
+    const buyer=el("td"); if(c){ buyer.append(el("div","",c.name), el("div","mini",c.title+(c.email? " · "+c.email:""))); } else buyer.append(el("span","mini","—"));
+    tr.append(el("td","mini",String(i+1)), acct, scoreTd, el("td","",a.wedge), buyer, el("td","",a.routed_to), el("td","num",money(a.award_amount)));
+    const det=el("tr","detail"); det.hidden=true;
+    const td=el("td"); td.colSpan=7;
+    const g=el("div","detail-grid");
+    const left=el("div"); left.append(el("h4","","Why now"));
+    const ul=el("ul","why"); (a.score.reasons||[]).forEach(r=>{ const li=el("li"); li.append(el("b","",`+${r.points} ${r.bucket}`), el("span",""," "+r.why)); ul.appendChild(li); });
+    left.appendChild(ul);
+    left.append(el("h4","","Lead with"), el("div","",`${a.wedge} — ${a.wedge_reason}`));
+    left.append(el("h4","","Sources"));
+    const srcs=el("div"); (p.sources||[]).slice(0,8).forEach(u=>{ const s=safeUrl(u); if(!s) return; const l=el("a","",new URL(s).hostname.replace(/^www\./,"")); l.href=s; l.target="_blank"; l.rel="noopener"; srcs.append(l, el("span",""," · ")); });
+    left.appendChild(srcs);
+    const right=el("div"); const hd=el("h4","","Outreach draft ");
+    const cp=el("button","btn","Copy email"); cp.style.cssText="padding:2px 8px;font-size:11px;margin-left:6px";
+    cp.onclick=e=>{ e.stopPropagation(); copy(a.email||""); };
+    hd.appendChild(cp); right.append(hd, el("pre","",a.email||"(no draft)"));
+    g.append(left,right); td.appendChild(g); det.appendChild(td);
+    tr.onclick=()=>{ det.hidden=!det.hidden; };
+    body.append(tr, det);
+  });
+  $("#n-pipe").textContent = ev.accounts.length;
+  const s=ev.summary||{};
+  $("#pipeNote").textContent = `${state.companies.length} companies · ${state.contactsRows.length} contacts · ${s.searches||0} searches · $${(s.cost_usd||0).toFixed(2)} AI spend · ${s.seconds||0}s`;
+  $("#pushBtn").hidden = !(status && status.has_hubspot) || mode==="replay";
+}
+function toTSV(rows){
+  if(!rows.length) return "";
+  const cols=Object.keys(rows[0]);
+  const clean=v=>String(v??"").replace(/[\t\r\n]+/g," ");
+  return [cols.join("\t"), ...rows.map(r=>cols.map(c=>clean(r[c])).join("\t"))].join("\n");
+}
+async function copy(text){
+  try{ await navigator.clipboard.writeText(text); toast("Copied"); }
+  catch(e){ const ta=el("textarea"); ta.value=text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); toast("Copied"); }
+}
+$("#copyTsv").onclick=()=>copy(toTSV(state.companies));
+$("#pushBtn").onclick=async()=>{
+  $("#pushBtn").disabled=true;
+  const r=await fetch("/api/push",{method:"POST"}); const j=await r.json();
+  $("#pushBtn").disabled=false;
+  toast(r.ok? `Pushed ${j.pushed.length} companies to HubSpot` : (j.detail||"Push failed"));
+};
+
+/* ---------- event router ---------- */
+function handle(ev){
+  switch(ev.type){
+    case "run":
+      $("#runInfo").textContent = ev.mode==="replay" ? `replay · ${ev.source}` : `live · ${ev.models? ev.models.research : ""}`;
+      break;
+    case "stage": setStage(ev.stage, ev.status, ev.summary);
+      if(ev.status==="running") log(ev.stage, "▶ "+STAGES.find(s=>s.id===ev.stage).nm);
+      break;
+    case "log": log(ev.stage, ev.msg, ev.level); break;
+    case "awards": addAwards(ev.rows); break;
+    case "matches": addMatches(ev.rows); break;
+    case "queue": ev.accounts.forEach(makeCard); break;
+    case "research_start":
+      state.accounts[ev.id]?.el.classList.add("active"); setStatus(ev.id,"Planning research…",true);
+      log("research", "Researching "+state.accounts[ev.id]?.display_name); break;
+    case "research_activity": onActivity(ev); break;
+    case "research_done":
+      renderProfile(ev.id, ev.profile, ev);
+      log("research", `✓ ${state.accounts[ev.id]?.display_name}: ${ev.profile.contacts.length} buyers, ${ev.profile.sources.length} sources, ${ev.searches} searches`);
+      break;
+    case "research_error": setStatus(ev.id,"Research failed: "+ev.msg,false); log("research", ev.msg, "error"); break;
+    case "meter":
+      state.cost=ev.cost_usd; state.searches=ev.searches;
+      $("#k-cost").textContent="$"+ev.cost_usd.toFixed(2); $("#k-search").textContent=ev.searches; break;
+    case "scored": renderScore(ev); break;
+    case "draft_start": state.accounts[ev.id]?.el.classList.add("drafting"); break;
+    case "draft_delta": draftDelta(ev.id, ev.text); break;
+    case "draft_done": draftDone(ev.id, ev.email); log("draft","✉ "+state.accounts[ev.id]?.display_name); break;
+    case "done": renderPipeline(ev); finish(true); break;
+    case "error": log("error", ev.msg, "error"); finish(false); break;
+  }
+}
+
+function finish(ok){
+  clearInterval(tick); tick=null;
+  $("#runBtn").disabled=false; $("#runBtn").textContent="Run again";
+  if(es){ es.close(); es=null; }
+  if(ok){ log("export","Pipeline ready for HubSpot"); follow("pipeline"); }
+}
+
+async function start(){
+  resetState();
+  $("#runBtn").disabled=true; $("#runBtn").textContent="Running…";
+  const r = await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({mode, top_n:Number($("#topN").value), speed: 1})});
+  if(!r.ok){ const j=await r.json(); toast(j.detail||"Could not start"); $("#runBtn").disabled=false; $("#runBtn").textContent="Run pipeline"; return; }
+  runStart=Date.now();
+  tick=setInterval(()=>{ const s=(Date.now()-runStart)/1000; $("#k-time").textContent = s<60? s.toFixed(0)+"s" : Math.floor(s/60)+"m "+String(Math.floor(s%60)).padStart(2,"0")+"s"; },250);
+  lastI = -1; connect();
+}
+let lastI = -1;
+function connect(){
+  es = new EventSource("/api/events?since="+(lastI+1));
+  es.onmessage = m => { const ev=JSON.parse(m.data); if(ev.i<=lastI) return; lastI=ev.i; handle(ev); };
+  es.addEventListener("end", ()=>{ if(es){ es.close(); es=null; } if(tick) finish(true); });
+  // Network blip: resume exactly where we left off instead of replaying from zero.
+  es.onerror = ()=>{ if(es){ es.close(); es=null; } if(tick) setTimeout(connect, 1000); };
+}
+$("#runBtn").onclick=start;
+
+document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>{
+  if(b.disabled) return;
+  mode=b.dataset.mode;
+  document.querySelectorAll("#modeSeg button").forEach(x=>x.classList.toggle("on",x===b));
+  $("#topN").disabled = mode==="replay";
+});
+
+async function loadStatus(){
+  status = await (await fetch("/api/status")).json();
+  const pill=$("#keyPill");
+  const live=document.querySelector('#modeSeg [data-mode="live"]'), rep=document.querySelector('#modeSeg [data-mode="replay"]');
+  live.disabled=!status.has_key; rep.disabled=!status.replay_available;
+  if(status.has_key){ pill.textContent="Claude API connected"; pill.className="pill live"; }
+  else { pill.textContent="No API key · replay only"; pill.className="pill replay"; }
+  if(!status.has_key && status.replay_available){ rep.click(); }
+  const ban=$("#banner");
+  if(!status.has_key && !status.replay_available){ ban.textContent="ANTHROPIC_API_KEY isn't set and there's no recorded run. Add the key to .env and restart the server."; ban.classList.add("on"); $("#runBtn").disabled=true; }
+}
+resetState(); loadStatus();
+</script>
+</body>
+</html>

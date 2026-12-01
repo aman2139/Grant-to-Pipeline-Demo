@@ -33,9 +33,9 @@ signal, score and draft outreach, then push to HubSpot/Slack.
                                                              │
                                               ┌──────────────▼──────────────┐
                                               │ match.py                    │
-                                              │  rapidfuzz name+state       │
-                                              │  >=90 auto / 70-90 Claude /  │
-                                              │  <70 review queue           │
+                                              │  core-name score per state  │
+                                              │  >=90 auto / ties+70-90     │
+                                              │  Claude / <70 review queue  │
                                               └───────┬──────────────┬───────┘
                                                       │              │
                                       data/matches.csv│              │data/review_queue.csv
@@ -67,13 +67,58 @@ signal, score and draft outreach, then push to HubSpot/Slack.
                        └──────────────────┘             └──────────────────┘
 ```
 
+## Live demo (`demo_server.py`)
+
+A presenter-friendly web UI that runs the whole pipeline live and streams every step to
+the browser: the award list filling in, entity resolution (with Claude's reasoning on the
+ambiguous matches), Claude researching each top account on the web (search queries, result
+domains and progress notes appear as they happen), scoring and routing, and first-touch
+emails typing out. It ends on a ranked pipeline with HubSpot-ready exports.
+
+```bash
+pip install -r requirements.txt
+export ANTHROPIC_API_KEY=...            # or put it in .env
+uvicorn demo_server:app --port 8000     # open http://localhost:8000
+```
+
+| Stage | What the audience sees | Engine |
+|---|---|---|
+| Ingest awards | 211 DOJ SVPP awards stream into a table, $74.8M reconciled | `parse_awards.py` (cached CSV) |
+| Reference data | 17,597 NCES districts joined (enrollment, schools, LEA ID) | `nces.py` (cached CSV) |
+| Entity resolution | auto matches vs. Claude-resolved vs. review queue, each with a reason | `match.py` core-name scoring + `claude-haiku-5-5` structured output |
+| Web research | per-account cards: live search queries, sources, extracted buyers / security stack / procurement / SVPP plan | `claude-sonnet-5-5` + `web_search_20260209` + strict `save_account_profile` tool |
+| Score & route | timing/fit/intent bar, tier, product wedge, owner (AE / partner / SDR) | `demo_engine.score_account` |
+| Draft outreach | email streams in token by token, grounded in the research | `claude-sonnet-5-5`, effort `low` |
+| CRM export | ranked table, **HubSpot companies CSV**, **contacts CSV**, copy-as-table, optional push | `demo_engine.company_row/contact_rows`, `push.py` |
+
+**Controls:** *Accounts* (3/5/8/12) sets how many top accounts get researched (5 takes
+~2-3 min and roughly $0.50-1.50 of API spend; the cost meter is live). *Replay* re-plays
+the last live run event-for-event with no API calls -- the safety net for bad conference
+Wi-Fi. Every live run is recorded to `data/runs/last_run.jsonl`; copy a good one to
+`data/runs/sample_run.jsonl` and commit it so replay works on a fresh clone too.
+
+**Getting it into HubSpot:** download both CSVs, then Contacts → Import → *Multiple files
+with associations*, common column `Company Domain Name`. Standard columns auto-map; for the
+custom ones (Grant Amount, Signal Score, Why Now, Product Wedge, Routed To, Outreach Draft)
+pick *Create new property* once. With `HUBSPOT_TOKEN` set, *Push to HubSpot* upserts the
+companies and creates follow-up tasks directly via `push.py`.
+
+**Resilience:** research and drafting requests use server-side refusal fallbacks
+(`server-side-fallback-2026-07-01`, `fallbacks: "default"`) and narrated progress updates
+(`thinking-display-updates-2026-08-18`); if the API key's org rejects either beta, the engine
+logs a warning and degrades to plain requests instead of failing on stage.
+
+Tunables (env): `ENRICH_MODEL`, `DRAFT_MODEL`, `MATCH_ADJUDICATION_MODEL`,
+`RESEARCH_WORKERS` (parallel accounts, default 3), `RESEARCH_MAX_SEARCHES` (per account,
+default 6), `DEMO_SENDER_COMPANY` (name used in drafted emails).
+
 ## Pipeline stages
 
 | Script | Input | Output | Notes |
 |---|---|---|---|
 | `parse_awards.py` | DOJ SVPP award PDF | `data/grantees.csv` | Reconstructs table rows from raw PDF character positions (pdfplumber's own text/word extraction mis-splits several words and floats some state labels off their row); asserts 211 rows / $74,785,459 |
 | `nces.py` | `data/grantees.csv` | `data/districts.csv` | Pulls CCD directory per state from the Urban Institute Education Data API, cached once fetched |
-| `match.py` | grantees + districts | `data/matches.csv`, `data/review_queue.csv` | rapidfuzz name+state match; 70-90 band adjudicated by Claude |
+| `match.py` | grantees + districts | `data/matches.csv`, `data/review_queue.csv` | Scores identity-bearing "core" names (strips School District / Unified / #12 / NCES ids); 176/211 auto-match. Near-ties, the 70-90 band, and city/county/police recipients go to Claude with a one-line reason |
 | `enrich.py` | `data/matches.csv` | `data/enriched.csv`, `data/enrichment_log.csv` | Top N accounts by award size, Claude + server-side web search, strict JSON, confidence gating |
 | `score.py` | `data/enriched.csv` | `data/scored.csv` | timing(40) + fit(35) + intent(25), why_now, product_wedge, draft email |
 | `push.py` | `data/scored.csv`, `data/partners.csv` | HubSpot companies/tasks, Slack alerts | Routes enrollment>5000 to AE, else to the state's partner |

@@ -1,0 +1,131 @@
+"""Web UI for the live grant-to-pipeline demo.
+
+    uvicorn demo_server:app --port 8000      # then open http://localhost:8000
+
+Endpoints:
+    GET  /                       the demo page (static/demo.html)
+    GET  /api/status             key present? recorded run available? run in progress?
+    POST /api/run                {"mode": "live"|"replay", "top_n": 5, "speed": 1.0}
+    GET  /api/events?since=N     SSE stream of run events from index N
+    GET  /api/export/{kind}.csv  kind = companies | contacts (HubSpot import format)
+    POST /api/push               push the finished accounts to HubSpot (needs HUBSPOT_TOKEN)
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel
+
+import demo_engine as engine
+
+STATIC = Path(__file__).parent / "static"
+app = FastAPI(title="Grant-to-Pipeline demo")
+
+
+class RunRequest(BaseModel):
+    mode: str = "live"
+    top_n: int = 5
+    speed: float = 1.0
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(STATIC / "demo.html")
+
+
+@app.get("/api/status")
+def status() -> dict:
+    run = engine.current_run()
+    src = engine.replay_source()
+    return {
+        "has_key": engine.has_api_key(),
+        "has_hubspot": bool(os.environ.get("HUBSPOT_TOKEN")),
+        "replay_available": bool(src),
+        "replay_source": src.name if src else None,
+        "running": bool(run and not run.finished),
+        "has_results": bool(run and run.accounts),
+        "models": {"research": engine.RESEARCH_MODEL, "draft": engine.DRAFT_MODEL,
+                   "match": engine.ADJUDICATION_MODEL},
+    }
+
+
+@app.post("/api/run")
+def run(req: RunRequest) -> dict:
+    if req.mode not in ("live", "replay"):
+        raise HTTPException(400, "mode must be live or replay")
+    if req.mode == "live" and not engine.has_api_key():
+        raise HTTPException(400, "ANTHROPIC_API_KEY is not set -- use replay mode or add the key")
+    if req.mode == "replay" and not engine.replay_source():
+        raise HTTPException(400, "No recorded run yet -- do one live run first")
+    try:
+        engine.start_run(req.mode, max(1, min(req.top_n, 12)), max(0.25, min(req.speed, 8.0)))
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
+    return {"ok": True}
+
+
+@app.get("/api/events")
+async def events(since: int = 0) -> StreamingResponse:
+    run = engine.current_run()
+    if run is None:
+        raise HTTPException(404, "no run started")
+
+    async def gen():
+        idx = since
+        while True:
+            batch = await asyncio.to_thread(run.wait_events, idx, 10.0)
+            for ev in batch:
+                yield f"id: {ev['i']}\ndata: {json.dumps(ev)}\n\n"
+            idx += len(batch)
+            if run.finished and idx >= len(run.events):
+                yield "event: end\ndata: {}\n\n"
+                return
+            if not batch:
+                yield ": keepalive\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/export/{kind}.csv")
+def export(kind: str) -> Response:
+    run = engine.current_run()
+    if not run or not run.accounts:
+        raise HTTPException(404, "no finished run to export")
+    if kind == "companies":
+        body = engine.to_csv([engine.company_row(a) for a in run.accounts], engine.COMPANY_COLUMNS)
+    elif kind == "contacts":
+        body = engine.to_csv([c for a in run.accounts for c in engine.contact_rows(a)],
+                             engine.CONTACT_COLUMNS)
+    else:
+        raise HTTPException(404, "kind must be companies or contacts")
+    return Response(body, media_type="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="hubspot_{kind}_svpp.csv"'})
+
+
+@app.post("/api/push")
+def push_to_hubspot() -> JSONResponse:
+    run = engine.current_run()
+    if not run or not run.accounts:
+        raise HTTPException(404, "no finished run to push")
+    if not os.environ.get("HUBSPOT_TOKEN"):
+        raise HTTPException(400, "HUBSPOT_TOKEN is not set")
+    import push
+    push.ensure_custom_properties()
+    pushed = []
+    for a in run.accounts:
+        row = {
+            "recipient": a["display_name"], "matched_district_name": a["display_name"],
+            "state": a["state"], "award_amount": a["award_amount"],
+            "total_score": a["score"]["total"], "why_now": a.get("why_now", ""),
+            "draft_email": a.get("email", ""),
+        }
+        cid = push.upsert_company(row, a["routed_to"])
+        push.create_followup_task(cid, row, a["routed_to"])
+        pushed.append({"name": a["display_name"], "company_id": cid})
+    return JSONResponse({"pushed": pushed})
