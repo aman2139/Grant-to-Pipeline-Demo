@@ -114,6 +114,7 @@ section{display:flex;flex-direction:column;gap:20px}
 .src.website{background:var(--ok-tint);color:var(--ok)}
 .src.apollo{background:color-mix(in srgb, var(--accent) 12%, transparent);color:var(--accent)}
 .src.guessed{background:var(--warn-tint);color:var(--warn)}
+.src.general{background:var(--fill);color:var(--muted)}
 .person span{color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{font-size:13px;background:var(--fill);border-radius:7px;padding:2px 9px}
@@ -313,7 +314,7 @@ D.accounts.forEach((a, i) => {
   if (p.summary) L.appendChild(kv("Summary", p.summary));
   if (p.grant_use_plan) L.appendChild(kv("Grant plan", p.grant_use_plan));
   const ppl = el("div");
-  const SRC = { website: "District website", apollo: "Apollo" };
+  const SRC = { website: "District website", apollo: "Apollo", general: "General inbox" };
   (p.contacts || []).forEach(c => {
     const x = el("div", "person"); x.append(el("b", "", c.name), el("span", "", ` · ${c.title}`));
     const line = el("div", "contact-line");

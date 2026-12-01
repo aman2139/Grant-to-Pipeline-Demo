@@ -100,7 +100,7 @@ PROFILE_TOOL = {
         "additionalProperties": False,
         "required": ["website_domain", "entity_type", "city", "summary", "contacts",
                      "safety_stack", "incidents", "procurement", "grant_use_plan",
-                     "staff_email_examples", "sources", "confidence"],
+                     "staff_email_examples", "general_contact", "sources", "confidence"],
         "properties": {
             "website_domain": {"type": ["string", "null"],
                                "description": "Official website domain, e.g. bisbeeschools.org"},
@@ -126,6 +126,17 @@ PROFILE_TOOL = {
                                   "description": "Direct or office line as printed, else null."},
                         "source_url": {"type": "string"},
                     },
+                },
+            },
+            "general_contact": {
+                "type": "object", "additionalProperties": False,
+                "description": "The district's general or main-office contact as printed on its site "
+                               "(e.g. info@, communications@, superintendent's office inbox, front desk).",
+                "required": ["email", "phone", "source_url"],
+                "properties": {
+                    "email": {"type": ["string", "null"]},
+                    "phone": {"type": ["string", "null"]},
+                    "source_url": {"type": ["string", "null"]},
                 },
             },
             "staff_email_examples": {
@@ -209,7 +220,8 @@ management vendors) -- board agendas, bids and news often name them.
 For contacts, find the district's staff directory, administration or "contact us" page and \
 read it with web_fetch: public districts usually print the superintendent's and department \
 heads' work emails and phone numbers there. Copy emails and phones exactly as printed. Also \
-note a few other staff name/email pairs from the same site so the email format can be learned.
+note a few other staff name/email pairs from the same site so the email format can be learned, \
+and record the district's general contact (main office or info inbox and phone) as a fallback.
 
 Use several targeted searches; do not repeat near-identical queries. Never invent a person, \
 email, vendor or URL: every item must come from a page you actually saw, and leave a field \
@@ -317,7 +329,7 @@ def score_account(acct: dict) -> dict:
 
     # intent / reachability: can we actually start a conversation?
     i = 0
-    contacts = p.get("contacts", [])
+    contacts = [c for c in p.get("contacts", []) if not c.get("is_general")]   # a general inbox is not a buyer
     if contacts:
         i += 8; reasons.append(("intent", 8, f"buyer identified: {contacts[0]['title']}"))
     if any(c.get("email") for c in contacts):
@@ -375,7 +387,8 @@ CONTACT_COLUMNS = [
     "Guessed Email", "Phone Number", "LinkedIn URL", "Company name", "Company Domain Name",
     "State/Region", "Lifecycle Stage", "Lead Status", "Source URL",
 ]
-EMAIL_SOURCE_LABELS = {"website": "District website", "apollo": "Apollo"}
+EMAIL_SOURCE_LABELS = {"website": "District website", "apollo": "Apollo",
+                       "general": "District website (general inbox)"}
 
 
 def company_row(a: dict) -> dict:
@@ -417,10 +430,15 @@ def contact_rows(a: dict) -> list[dict]:
     p = a.get("profile") or {}
     rows = []
     for c in p.get("contacts", []):
-        parts = re.sub(r"^(dr|mr|mrs|ms)\.?\s+", "", c["name"].strip(), flags=re.I).split()
+        if c.get("is_general"):
+            # e.g. "Main office" / "Peoria Unified School District 11": readable in HubSpot's contact list
+            first, last = "Main office", a["display_name"]
+        else:
+            parts = re.sub(r"^(dr|mr|mrs|ms)\.?\s+", "", c["name"].strip(), flags=re.I).split()
+            first, last = (parts[0] if parts else ""), (" ".join(parts[1:]) if len(parts) > 1 else "")
         rows.append({
-            "First Name": parts[0] if parts else "",
-            "Last Name": " ".join(parts[1:]) if len(parts) > 1 else "",
+            "First Name": first,
+            "Last Name": last,
             "Job Title": c.get("title") or "",
             # Only published or Apollo-sourced addresses go in Email; a guess stays in its own column.
             "Email": c.get("email") or "",
@@ -857,6 +875,8 @@ class Run:
         for key in ("contacts", "safety_stack", "incidents", "procurement", "sources", "staff_email_examples"):
             p[key] = list(p.get(key) or [])
         p["contacts"] = p["contacts"][:3]
+        if not isinstance(p.get("general_contact"), dict):
+            p["general_contact"] = {}
         p["sources"] = list(dict.fromkeys(s for s in p["sources"] if s.startswith("http")))
         try:
             p["confidence"] = max(0.0, min(1.0, float(p.get("confidence") or 0)))
@@ -880,7 +900,7 @@ class Run:
             self.log("enrich", f"Apollo fills missing work emails (up to {apollo.max_credits} credits this run)")
         else:
             self.log("enrich", "Apollo is not set up (no APOLLO_API_KEY): using published contacts and guessed formats only", "warn")
-        totals = {"buyers": 0, "website": 0, "apollo": 0, "guessed": 0, "with_email": 0, "credits": 0}
+        totals = {"buyers": 0, "website": 0, "apollo": 0, "guessed": 0, "with_email": 0, "general": 0, "credits": 0}
         for a in queue:
             self._check()
             if not a.get("profile"):
@@ -906,7 +926,8 @@ class Run:
                       district_phone=a.get("district_phone"), summary=summary)
             self.log("enrich", f"{a['display_name']}: {summary['with_email']} of {summary['buyers']} buyers with email"
                                + (f" ({summary['apollo']} from Apollo)" if summary["apollo"] else "")
-                               + (f", {summary['guessed']} guessed" if summary["guessed"] else ""))
+                               + (f", {summary['guessed']} guessed" if summary["guessed"] else "")
+                               + ("; main office contact added" if summary["general"] else ""))
             self._pause(0.2)
         self._stage("enrich", "done", **totals)
 
@@ -949,7 +970,7 @@ class Run:
     def _draft_one(self, a: dict) -> None:
         self._check()
         p = a["profile"]
-        contact = p["contacts"][0] if p["contacts"] else None
+        contact = next((c for c in p["contacts"] if not c.get("is_general")), None)
         brief = {
             "account": a["display_name"], "state": a["state"],
             "svpp_award": f"${int(a['award_amount']):,}",

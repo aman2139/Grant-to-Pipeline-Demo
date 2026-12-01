@@ -122,7 +122,7 @@ companies and creates follow-up tasks directly via `push.py`.
 (`thinking-display-updates-2026-08-18`); if the API key's org rejects either beta, the engine
 logs a warning and degrades to plain requests instead of failing on stage.
 
-**Contact enrichment (`contacts.py`).** Emails come from four places, most trusted first:
+**Contact enrichment (`contacts.py`).** Emails come from these places, most trusted first:
 
 | Step | Source | Cost | In the HubSpot `Email` column? |
 |---|---|---|---|
@@ -130,6 +130,7 @@ logs a warning and degrades to plain requests instead of failing on stage.
 | 2 | Emails and phones printed on the district's own staff/administration pages, read by Claude with `web_fetch` | Claude tokens | yes, `Email Source = District website` |
 | 3 | Apollo People Enrichment for named buyers without an email (last name must match), or Apollo's title search at the district domain when no buyer was named | 1 Apollo credit per person found, capped by `APOLLO_MAX_CREDITS` (default 15) | yes, `Email Source = Apollo`, with Apollo's `Email Status` |
 | 4 | Address built from the district's email format, learned from at least two published staff emails | free | **no**, goes in `Guessed Email` only |
+| 5 | When a buyer still has no real email (or no buyer was named): the district's general inbox and phone from its own site, added as a separate "Main office" contact (HubSpot dedupes contacts on email, so it never overwrites a buyer) | Claude tokens | yes, `Email Source = District website (general inbox)`; not counted as a buyer in scoring |
 
 Set `APOLLO_API_KEY` in `.env` to turn step 3 on; without it the stage still runs steps 1, 2
 and 4. A rejected key or network failure logs a warning and the run continues without Apollo.

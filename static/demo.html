@@ -198,6 +198,7 @@ body.running .hero{display:none}
 .src.website{background:var(--green-tint);color:var(--green)}
 .src.apollo{background:var(--blue-tint);color:var(--blue)}
 .src.guessed{background:var(--yellow-tint);color:var(--yellow)}
+.src.general{background:var(--fill);color:var(--label2)}
 .person .ti{color:var(--label2)}
 .bar{display:flex;width:120px;height:4px;border-radius:2px;background:var(--fill);overflow:hidden}
 .bar i{display:block;height:100%}
@@ -593,7 +594,7 @@ function factRow(k, content){
 }
 // Where each email came from is part of the answer: a rep trusts "District website" or
 // "Apollo, verified" and double-checks a guess, which never goes in the Email column.
-const SOURCE_LABEL = {website:"District website", apollo:"Apollo"};
+const SOURCE_LABEL = {website:"District website", apollo:"Apollo", general:"General inbox"};
 function emailTag(c){
   if(c.email && c.email_source){
     const st = c.email_source==="apollo" && c.email_status ? `, ${c.email_status}` : "";

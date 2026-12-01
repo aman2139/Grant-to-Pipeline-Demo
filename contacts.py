@@ -231,14 +231,39 @@ def enrich_account(acct: dict, apollo: Apollo | None, log) -> dict:
             c["guessed_email"] = guess_email(pattern, c["name"], domain)
             c["email_status"] = "guessed" if c["guessed_email"] else c["email_status"]
 
+    # 5. a buyer still has no real email (or none were named): add the district's general
+    #    inbox as its own "Main office" contact, so every account has someone to email.
+    #    It is a separate row because HubSpot dedupes contacts on email.
+    general = _general_contact(acct, profile, contacts)
+    if general and (not contacts or any(not c.get("email") for c in contacts)):
+        contacts.append(general)
+
+    buyers = [c for c in contacts if not c.get("is_general")]
     profile["contacts"] = contacts
     profile["email_pattern"] = pattern
     return {
-        "buyers": len(contacts),
-        "website": sum(c.get("email_source") == "website" for c in contacts),
-        "apollo": sum(c.get("email_source") == "apollo" for c in contacts),
-        "guessed": sum(bool(c.get("guessed_email")) for c in contacts),
-        "with_email": sum(bool(c.get("email")) for c in contacts),
+        "buyers": len(buyers),
+        "website": sum(c.get("email_source") == "website" for c in buyers),
+        "apollo": sum(c.get("email_source") == "apollo" for c in buyers),
+        "guessed": sum(bool(c.get("guessed_email")) for c in buyers),
+        "with_email": sum(bool(c.get("email")) for c in buyers),
+        "general": int(any(c.get("is_general") for c in contacts)),
         "credits": (apollo.credits_used - apollo_credits_before) if apollo else 0,
         "pattern": pattern,
+    }
+
+
+def _general_contact(acct: dict, profile: dict, contacts: list[dict]) -> dict | None:
+    g = profile.get("general_contact") or {}
+    email = (g.get("email") or "").strip() or None
+    if email and any((c.get("email") or "").lower() == email.lower() for c in contacts):
+        email = None                      # already a named buyer's address
+    phone = (g.get("phone") or "").strip() or acct.get("district_phone")
+    if not email and not phone:
+        return None
+    return {
+        "name": "Main office", "title": "District general contact", "email": email, "phone": phone,
+        "source_url": g.get("source_url") or "", "linkedin_url": None, "guessed_email": None,
+        "email_source": "general" if email else None,
+        "email_status": "published" if email else "none", "is_general": True,
     }
