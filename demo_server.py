@@ -8,6 +8,7 @@ Endpoints:
     POST /api/run                {"mode": "live"|"replay", "top_n": 5, "speed": 1.0}
     POST /api/stop               stop the current run (open Claude streams close; replay not overwritten)
     GET  /api/runs               saved runs, newest first (archive, last run, committed sample)
+    POST /api/worked/reset       Start fresh: New accounts stops skipping earlier districts
     GET  /api/runs/{id}          one saved run's accounts and contacts
     GET  /api/runs/{id}/{kind}.csv  that run's HubSpot companies / contacts CSV
     GET  /api/events?since=N     SSE stream of run events from index N
@@ -36,6 +37,7 @@ class RunRequest(BaseModel):
     top_n: int = 5
     speed: float = 1.0
     run_id: str | None = None      # replay this saved run (see /api/runs) instead of the latest
+    new_only: bool = False         # live: skip districts already in saved runs
 
 
 @app.get("/")
@@ -51,6 +53,7 @@ def status() -> dict:
         "has_key": engine.has_api_key(),
         "has_hubspot": bool(os.environ.get("HUBSPOT_TOKEN")),
         "has_apollo": engine.has_apollo_key(),
+        "worked_count": len(engine.worked_districts()),
         "replay_available": bool(src),
         "replay_source": src.name if src else None,
         "running": bool(run and not run.finished),
@@ -74,7 +77,8 @@ def run(req: RunRequest) -> dict:
     elif req.mode == "replay" and not engine.replay_source():
         raise HTTPException(400, "No recorded run yet -- do one live run first")
     try:
-        engine.start_run(req.mode, max(1, min(req.top_n, 12)), max(0.25, min(req.speed, 8.0)), source)
+        engine.start_run(req.mode, max(1, min(req.top_n, 12)), max(0.25, min(req.speed, 8.0)), source,
+                         new_only=req.new_only)
     except RuntimeError as e:
         raise HTTPException(409, str(e))
     return {"ok": True}
@@ -82,8 +86,15 @@ def run(req: RunRequest) -> dict:
 
 @app.get("/api/runs")
 def runs() -> dict:
-    """Every finished saved run, newest first."""
-    return {"runs": engine.list_runs()}
+    """Every finished saved run, newest first, plus how many districts New accounts would skip."""
+    return {"runs": engine.list_runs(), "worked_count": len(engine.worked_districts())}
+
+
+@app.post("/api/worked/reset")
+def worked_reset() -> dict:
+    """Start fresh: New accounts stops skipping districts from earlier runs. History is kept."""
+    engine.reset_worked()
+    return {"ok": True, "worked_count": 0}
 
 
 def _saved_run(run_id: str) -> dict:

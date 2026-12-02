@@ -16,3 +16,4 @@ data/llm_log.csv
 data/runs/last_run.jsonl
 data/runs/recording.jsonl
 data/runs/archive/
+data/runs/worked_reset.json

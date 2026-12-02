@@ -44,6 +44,7 @@ RUNS_DIR = DATA_DIR / "runs"
 LAST_RUN = RUNS_DIR / "last_run.jsonl"
 SAMPLE_RUN = RUNS_DIR / "sample_run.jsonl"   # committed fallback recording
 ARCHIVE_DIR = RUNS_DIR / "archive"           # one file per complete live run
+WORKED_RESET = RUNS_DIR / "worked_reset.json"  # "Start fresh": runs before this time don't count
 
 RESEARCH_MODEL = os.environ.get("ENRICH_MODEL", "claude-sonnet-5-5")
 DRAFT_MODEL = os.environ.get("DRAFT_MODEL", "claude-sonnet-5-5")
@@ -387,10 +388,40 @@ def list_runs() -> list[dict]:
             "tier_a": sum(1 for a in accounts if (a.get("score") or {}).get("tier") == "A"),
             "cost_usd": summary.get("cost_usd"), "seconds": summary.get("seconds"),
             "has_contact_step": any(c.get("email_source") is not None or c.get("is_general") for c in people),
+            "partial": bool(summary.get("partial")),
         }
         seen[digest] = entry
         out.append(entry)
     return out
+
+
+def _reset_time() -> float:
+    try:
+        return float(json.loads(WORKED_RESET.read_text()).get("reset_at") or 0)
+    except (OSError, ValueError, AttributeError):
+        return 0.0
+
+
+def worked_districts() -> dict[str, dict]:
+    """Districts already researched in saved runs (since the last Start fresh), keyed by
+    NCES LEA ID. "New accounts only" skips these."""
+    reset_at = _reset_time()
+    out: dict[str, dict] = {}
+    for r in list_runs():
+        if reset_at and (r["finished_at"] or 0) <= reset_at:
+            continue
+        path = run_path(r["id"])
+        run = read_run(path) if path else None
+        for a in ((run or {}).get("done") or {}).get("accounts") or []:
+            if a.get("leaid"):
+                out.setdefault(str(a["leaid"]), {"name": a.get("display_name"), "run": r["id"]})
+    return out
+
+
+def reset_worked() -> None:
+    """Start fresh: every district becomes eligible again. Saved runs are kept."""
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    WORKED_RESET.write_text(json.dumps({"reset_at": time.time()}))
 
 
 # --------------------------------------------------------------------------- scoring
@@ -457,6 +488,15 @@ def pick_wedge(acct: dict) -> tuple[str, str]:
             why = "no emergency-comms vendor found" if w == "Emergency Mgmt" else f"no {w.lower()} vendor found"
             return w, why
     return "Emergency Mgmt", "all categories covered; lead with platform consolidation"
+
+
+def apply_score(acct: dict, partners: dict) -> None:
+    """Score, product wedge, owner and the short "why now" line, in place."""
+    acct["score"] = score_account(acct)
+    acct["wedge"], acct["wedge_reason"] = pick_wedge(acct)
+    acct["routed_to"] = route(acct, partners)
+    top = [r["why"] for r in sorted(acct["score"]["reasons"], key=lambda r: -r["points"])[:3]]
+    acct["why_now"] = "; ".join(top)
 
 
 def route(acct: dict, partners: dict) -> str:
@@ -568,9 +608,12 @@ class Stopped(Exception):
 
 class Run:
     def __init__(self, mode: str = "live", top_n: int = 5, replay_speed: float = 1.0,
-                 source: Path | None = None):
+                 source: Path | None = None, new_only: bool = False):
         self.mode = mode
         self.source = source            # replay a specific saved run instead of the latest
+        self.new_only = new_only        # skip districts already in saved runs; keep partial results
+        self._queue: list[dict] = []
+        self._resolved: list[dict] = []
         self.top_n = top_n
         self.replay_speed = replay_speed
         self.events: list[dict] = []
@@ -634,14 +677,25 @@ class Run:
             else:
                 RUNS_DIR.mkdir(parents=True, exist_ok=True)
                 tmp = RUNS_DIR / "recording.jsonl"
+                saved_partial = 0
                 try:
                     with open(tmp, "w") as rec:
                         self._record = rec
-                        self._live()
-                        self._record = None
+                        try:
+                            self._live()
+                        except Stopped:
+                            # With "New accounts only", contacts already found are kept: the
+                            # finished accounts are written as this recording's result.
+                            saved_partial = self._save_partial() if self.new_only else 0
+                            raise
+                        finally:
+                            self._record = None
                 except Stopped:
-                    self._record = None
-                    tmp.unlink(missing_ok=True)   # a partial run must not replace the saved replay
+                    if saved_partial:
+                        ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+                        shutil.copy(tmp, ARCHIVE_DIR / time.strftime("run_%Y-%m-%d_%H%M%S.jsonl"))
+                    tmp.unlink(missing_ok=True)   # never replaces last_run: Replay keeps the last complete run
+                    self._saved_partial = saved_partial
                     raise
                 tmp.replace(LAST_RUN)
                 # keep every complete live run, named by when it finished, so earlier runs
@@ -651,7 +705,8 @@ class Run:
         except Stopped:
             with self._lock:
                 cost = self._cost
-            self.emit("stopped", seconds=round(time.time() - self.started, 1), cost_usd=round(cost, 3))
+            self.emit("stopped", seconds=round(time.time() - self.started, 1), cost_usd=round(cost, 3),
+                      saved_accounts=getattr(self, "_saved_partial", 0))
         except Exception as e:  # surface any failure on screen rather than hanging the UI
             traceback.print_exc()
             self.emit("error", msg=f"{type(e).__name__}: {e}")
@@ -691,7 +746,9 @@ class Run:
         grantees = self._stage_ingest()
         by_state = self._stage_reference(grantees)
         resolved = self._stage_match(grantees, by_state)
+        self._resolved = resolved
         queue = self._select(resolved)
+        self._queue = queue
         self._stage_research(queue)
         self._stage_enrich(queue)
         self._stage_score(queue)
@@ -816,6 +873,17 @@ class Run:
         def prescore(r):
             return (int(r["award_amount"]), _to_int(r.get("enrollment")) or 0)
         matched = sorted((r for r in resolved if r.get("leaid")), key=prescore, reverse=True)
+        skipped = 0
+        if self.new_only:
+            worked = worked_districts()
+            fresh = [r for r in matched if str(r["leaid"]) not in worked]
+            skipped = len(matched) - len(fresh)
+            if not fresh:
+                raise RuntimeError("Every matched district has already been researched. Turn off "
+                                   "New accounts, or choose Start fresh in Past results")
+            matched = fresh
+            self.log("research", f"New accounts only: skipping {skipped} district"
+                                 f"{'' if skipped == 1 else 's'} already in Past results")
         queue = []
         for idx, r in enumerate(matched[: self.top_n]):
             name = r["recipient"]
@@ -827,8 +895,8 @@ class Run:
                 "county": r.get("county"), "district_phone": r.get("district_phone"),
                 "street": r.get("street"), "zip": r.get("zip"),
             })
-        self.log("research", f"Researching the top {len(queue)} of {len(matched)} matched accounts, ranked "
-                             f"by award size, then enrollment")
+        self.log("research", f"Researching the top {len(queue)} of {len(matched)} "
+                             f"{'remaining' if skipped else 'matched'} accounts, ranked by award size, then enrollment")
         self.emit("queue", accounts=queue)
         return queue
 
@@ -1032,6 +1100,7 @@ class Run:
                 with self._lock:
                     self._apollo_credits += summary["credits"]
                 self.add_cost(0)
+            a["enriched"] = True          # contacts found: safe to keep even if the run is stopped later
             self.emit("enrich_done", id=a["id"], contacts=a["profile"]["contacts"],
                       district_phone=a.get("district_phone"), summary=summary)
             self.log("enrich", f"{a['display_name']}: {summary['with_email']} of {summary['buyers']} buyers with email"
@@ -1048,11 +1117,7 @@ class Run:
         for a in queue:
             if not a.get("profile"):
                 continue
-            a["score"] = score_account(a)
-            a["wedge"], a["wedge_reason"] = pick_wedge(a)
-            a["routed_to"] = route(a, partners)
-            top = [r["why"] for r in sorted(a["score"]["reasons"], key=lambda r: -r["points"])[:3]]
-            a["why_now"] = "; ".join(top)
+            apply_score(a, partners)
             self.emit("scored", id=a["id"], score=a["score"], wedge=a["wedge"],
                       wedge_reason=a["wedge_reason"], routed_to=a["routed_to"], why_now=a["why_now"])
             self._pause(0.35)
@@ -1113,6 +1178,31 @@ class Run:
         a["email"] = text.strip()
         self.emit("draft_done", id=a["id"], email=a["email"])
 
+    # --- partial save (New accounts only, stopped mid-run) ----------------------
+    def _save_partial(self) -> int:
+        """Write the accounts whose contacts were already found as this recording's result,
+        directly to the file (not to the screen, which shows the stop). Returns how many."""
+        ready = [a for a in self._queue if a.get("enriched") and a.get("profile")]
+        if not ready or not self._record:
+            return 0
+        partners = load_partners()
+        for a in ready:
+            if not a.get("score"):
+                apply_score(a, partners)
+        final = sorted(ready, key=lambda a: -a["score"]["total"])
+        with self._lock:
+            cost, searches = self._cost, self._searches
+        ev = {"i": len(self.events), "t": round(time.time() - self.started, 3), "type": "done",
+              "accounts": final, "companies": [company_row(a) for a in final],
+              "contacts": [c for a in final for c in contact_rows(a)],
+              "summary": {"awards": len(self._resolved), "researched": len(final),
+                          "matched": sum(1 for r in self._resolved if r.get("leaid")),
+                          "cost_usd": round(cost, 3), "searches": searches,
+                          "seconds": round(time.time() - self.started, 1), "partial": True}}
+        self._record.write(json.dumps(ev) + "\n")
+        self._record.flush()
+        return len(final)
+
     # --- export ----------------------------------------------------------------
     def _stage_export(self, queue: list[dict], resolved: list[dict]) -> None:
         self._stage("export", "running")
@@ -1138,12 +1228,14 @@ _current: Run | None = None
 _current_lock = threading.Lock()
 
 
-def start_run(mode: str, top_n: int, replay_speed: float = 1.0, source: Path | None = None) -> Run:
+def start_run(mode: str, top_n: int, replay_speed: float = 1.0, source: Path | None = None,
+              new_only: bool = False) -> Run:
     global _current
     with _current_lock:
         if _current and not _current.finished:
             raise RuntimeError("A run is already in progress")
-        _current = Run(mode=mode, top_n=top_n, replay_speed=replay_speed, source=source)
+        _current = Run(mode=mode, top_n=top_n, replay_speed=replay_speed, source=source,
+                       new_only=new_only and mode == "live")
         _current.start()
         return _current
 

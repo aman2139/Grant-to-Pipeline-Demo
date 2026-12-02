@@ -275,6 +275,9 @@ dialog#history[open]{display:flex;flex-direction:column}
 dialog#history::backdrop{background:rgba(0,0,0,.32)}
 .hist-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:.5px solid var(--sep);background:var(--surface)}
 .hist-head h2{margin:0;font:600 20px/1.2 var(--f-display);letter-spacing:-.01em}
+.hist-head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.hist-head form{margin:0}
+label.pick input.switch:disabled{opacity:.4;cursor:not-allowed}
 .hist-body{flex:1;min-height:0;display:grid;grid-template-columns:260px minmax(0,1fr)}
 .hist-runs{overflow:auto;border-right:.5px solid var(--sep);padding:10px;display:flex;flex-direction:column;gap:4px;background:var(--surface)}
 .run-item{display:flex;flex-direction:column;gap:2px;text-align:left;border:0;background:none;border-radius:10px;padding:10px 12px;color:var(--label)}
@@ -329,6 +332,9 @@ dialog#keys form{display:flex;justify-content:flex-end}
         <button type="button" data-mode="live" class="on">Live</button>
         <button type="button" data-mode="replay">Replay</button>
       </div>
+      <label class="pick" for="newOnly" title="Skip districts already in Past results and research the next ones (N)">New accounts <span id="newOnlyCount" class="mini"></span>
+        <input type="checkbox" class="switch" id="newOnly" aria-keyshortcuts="N">
+      </label>
       <label class="pick" for="topN">Accounts
         <select id="topN"><option>3</option><option selected>5</option><option>8</option><option>12</option></select>
       </label>
@@ -434,6 +440,7 @@ dialog#keys form{display:flex;justify-content:flex-end}
     <dt><kbd>M</kbd></dt><dd>Switch between Live and Replay</dd>
     <dt><kbd>P</kbd></dt><dd>Present mode (larger text)</dd>
     <dt><kbd>H</kbd></dt><dd>Past results</dd>
+    <dt><kbd>N</kbd></dt><dd>New accounts only on or off</dd>
     <dt><kbd>?</kbd></dt><dd>Show this list</dd>
   </dl>
   <form method="dialog"><button class="btn primary" type="submit">Done</button></form>
@@ -441,7 +448,11 @@ dialog#keys form{display:flex;justify-content:flex-end}
 <dialog id="history" aria-labelledby="historyTitle">
   <div class="hist-head">
     <h2 id="historyTitle">Past results</h2>
-    <form method="dialog"><button class="btn" type="submit">Close</button></form>
+    <div class="hist-head-actions">
+      <span class="mini" id="workedNote"></span>
+      <button type="button" class="btn" id="startFresh" hidden title="New accounts will no longer skip districts from these runs. Nothing is deleted.">Start fresh</button>
+      <form method="dialog"><button class="btn" type="submit">Close</button></form>
+    </div>
   </div>
   <div class="hist-body">
     <nav class="hist-runs" id="histRuns" aria-label="Saved runs"></nav>
@@ -865,9 +876,17 @@ function finish(ok, ev, stopped){
     const ban=$("#banner"); ban.innerHTML="";
     const msg=el("div","msg");
     if(mode==="replay") msg.append(el("b","","Replay stopped"), "Press R or Run pipeline to play it again from the start.");
-    else msg.append(el("b","",`Run stopped after ${Math.round((ev && ev.seconds) || 0)}s`),
-      `$${Number((ev && ev.cost_usd) || state.cost || 0).toFixed(2)} of AI was used. Nothing from this run was saved, so Replay still shows your last complete run.`);
-    ban.append(msg); ban.className="banner on";
+    else {
+      const saved=(ev && ev.saved_accounts)||0;
+      msg.append(el("b","",`Run stopped after ${Math.round((ev && ev.seconds) || 0)}s`),
+        `$${Number((ev && ev.cost_usd) || state.cost || 0).toFixed(2)} of AI was used. ` +
+        (saved ? `${saved} account${saved===1?"":"s"} whose contacts were already found ${saved===1?"was":"were"} saved to Past results. ` : "Nothing from this run was saved. ") +
+        "Replay still shows your last complete run.");
+      if(saved){ const acts=el("div","acts"); const b=el("button","btn","Open Past results"); b.type="button"; b.onclick=openHistory; acts.append(b); ban.append(msg, acts); }
+    }
+    if(!ban.contains(msg)) ban.append(msg);
+    ban.className="banner on";
+    refreshWorked();
     return;
   }
   // The finished result is the hero now; starting over becomes the quiet option.
@@ -881,8 +900,10 @@ function finish(ok, ev, stopped){
     const tierA=list.filter(a=>a.score && a.score.tier==="A");
     const dollars=tierA.reduce((n,a)=>n+Number(a.award_amount||0),0);
     const s=(ev && ev.summary)||{};
-    msg.append(el("b","",`${tierA.length} Tier A accounts ready for HubSpot`),
-      `${s.awards||state.awards} awards in, ${list.length} researched accounts out: ${moneyShort(dollars)} in Tier A grant money, ${state.contacts} named buyers (${state.emails} with email), ${list.filter(a=>a.email).length} drafted emails. Took ${Math.round(s.seconds||0)}s and $${Number(s.cost_usd||state.cost||0).toFixed(2)} in AI costs.`);
+    const buyers=list.flatMap(a=>((a.profile||{}).contacts||[]).filter(c=>!c.is_general));
+    msg.append(el("b","",`${tierA.length} Tier A account${tierA.length===1?"":"s"} ready for HubSpot${s.partial?" (run stopped early)":""}`),
+      `${s.awards||state.awards} awards in, ${list.length} researched accounts out: ${moneyShort(dollars)} in Tier A grant money, ${buyers.length} named buyers (${buyers.filter(c=>c.email).length} with email), ${list.filter(a=>a.email).length} drafted emails. Took ${Math.round(s.seconds||0)}s and $${Number(s.cost_usd||state.cost||0).toFixed(2)} in AI costs.`);
+    refreshWorked();
     const acts=el("div","acts");
     const dl=el("a","btn primary","Download companies CSV"); dl.href="/api/export/companies.csv";
     const view=el("button","btn","See the pipeline"); view.type="button"; view.onclick=()=>{ showPane("pipeline"); $(".main .card").scrollIntoView({block:"start"}); };
@@ -905,7 +926,8 @@ async function start(runId){
   $("#runBtn").className="btn primary";
   $("#runBtn").disabled=true; $("#runBtn").textContent="Running…";
   const r = await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({mode, top_n:Number($("#topN").value), speed: 1, run_id: runId})});
+    body:JSON.stringify({mode, top_n:Number($("#topN").value), speed: 1, run_id: runId,
+                         new_only: mode==="live" && $("#newOnly").checked})});
   if(!r.ok){ const j=await r.json(); document.body.classList.remove("running"); toast(j.detail||"Could not start the run"); $("#runBtn").disabled=false; $("#runBtn").textContent="Run pipeline"; return; }
   $("#stopBtn").hidden=false;
   runStart=Date.now();
@@ -942,7 +964,7 @@ const fmtWhen = r => {
 async function openHistory(){
   $("#history").showModal();
   $("#histRuns").innerHTML=""; $("#histRuns").append(el("div","mini","Loading…"));
-  try{ hist.runs = (await (await fetch("/api/runs")).json()).runs || []; }
+  try{ const j=await (await fetch("/api/runs")).json(); hist.runs = j.runs || []; setWorked(j.worked_count||0); }
   catch(e){ hist.runs=[]; toast("Couldn't load saved runs"); }
   const nav=$("#histRuns"); nav.innerHTML="";
   $("#histEmpty").hidden = hist.runs.length>0; $("#histContent").hidden = true;
@@ -954,6 +976,7 @@ async function openHistory(){
     const flags=el("span","flags");
     if(r.committed) flags.append(el("span","badge","On GitHub"));
     if(r.kind==="last") flags.append(el("span","badge","Latest"));
+    if(r.partial) flags.append(el("span","badge review","Stopped early"));
     if(!r.has_contact_step) flags.append(el("span","badge review","Before contact step"));
     if(flags.childNodes.length) b.append(flags);
     b.onclick=()=>selectRun(r.id);
@@ -1025,6 +1048,27 @@ function renderHistTable(){
   if(!shown){ const tr=el("tr"); const td=el("td","muted","Nothing matches this search."); td.colSpan=9; tr.append(td); body.append(tr); }
 }
 $("#historyBtn").onclick=openHistory;
+
+/* New accounts only: skip districts already in Past results */
+function setWorked(n){
+  $("#newOnlyCount").textContent = n ? `· ${n} done` : "";
+  $("#workedNote").textContent = n ? `${n} district${n===1?"":"s"} already researched` : "";
+  $("#startFresh").hidden = !n;
+}
+async function refreshWorked(){
+  try{ const j=await (await fetch("/api/status")).json(); setWorked(j.worked_count||0); }catch(e){}
+}
+function setNewOnly(on){
+  $("#newOnly").checked=on;
+  try{ localStorage.setItem("newOnly", on ? "1" : "0"); }catch(e){}
+}
+$("#newOnly").onchange=()=>{ setNewOnly($("#newOnly").checked); toast($("#newOnly").checked ? "New accounts only: Run skips districts already in Past results" : "New accounts off: Run researches the top districts"); };
+try{ if(localStorage.getItem("newOnly")==="1") $("#newOnly").checked=true; }catch(e){}
+$("#startFresh").onclick=async()=>{
+  if(!confirm("Start fresh? New accounts will consider every district again. Past results are kept.")) return;
+  try{ await fetch("/api/worked/reset",{method:"POST"}); setWorked(0); toast("Every district is eligible again"); }
+  catch(e){ toast("Couldn't reach the server"); }
+};
 $("#histSearch").oninput=renderHistTable;
 $("#histEmailOnly").onchange=renderHistTable;
 $("#histReplay").onclick=()=>{
@@ -1045,6 +1089,7 @@ document.addEventListener("keydown", e=>{
     "m": ()=>{ const other=document.querySelector(`#modeSeg button:not(.on)`); if(other && !other.disabled && !document.body.classList.contains("running")) other.click(); },
     "p": ()=>setPresent(!document.documentElement.classList.contains("present")),
     "h": openHistory,
+    "n": ()=>{ const t=$("#newOnly"); if(t.disabled) return; setNewOnly(!t.checked); toast(t.checked ? "New accounts only on" : "New accounts only off"); },
     "?": ()=>$("#keys").showModal(),
   }[k.toLowerCase()];
   if(!act) return;
@@ -1063,10 +1108,12 @@ document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>{
   mode=b.dataset.mode;
   document.querySelectorAll("#modeSeg button").forEach(x=>x.classList.toggle("on",x===b));
   $("#topN").disabled = mode==="replay";
+  $("#newOnly").disabled = mode==="replay";
 });
 
 async function loadStatus(){
   status = await (await fetch("/api/status")).json();
+  setWorked(status.worked_count||0);
   const pill=$("#keyPill");
   const live=document.querySelector('#modeSeg [data-mode="live"]'), rep=document.querySelector('#modeSeg [data-mode="replay"]');
   live.disabled=!status.has_key; rep.disabled=!status.replay_available;
