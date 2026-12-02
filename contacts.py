@@ -208,12 +208,12 @@ def enrich_account(acct: dict, apollo: Apollo | None, log) -> dict:
         for c in contacts:
             if c.get("email") or not apollo.budget_left:
                 continue
-            person = apollo.match(name=c["name"], domain=domain, organization_name=org)
+            person = apollo.match(name=(c.get("name") or ""), domain=domain, organization_name=org)
             if person:
                 found = _apollo_contact(person, c.get("title", ""))
-                asked, got = _name_parts(c["name"]), _name_parts(found["name"] or "")
+                asked, got = _name_parts((c.get("name") or "")), _name_parts(found["name"] or "")
                 if not (asked and got and asked[1] == got[1]):
-                    log(f"Apollo returned a different person for {c['name']}; not used")
+                    log(f"Apollo returned a different person for {c.get('name')}; not used")
                     continue
                 if found["email"]:
                     c.update(email=found["email"], email_source="apollo", email_status=found["email_status"])
@@ -231,13 +231,13 @@ def enrich_account(acct: dict, apollo: Apollo | None, log) -> dict:
                 log(f"Apollo found {len(people)} {'person' if len(people) == 1 else 'people'} with buyer titles at {domain}")
 
     # 4. guessed emails from the district's own format, kept out of the Email column
-    examples = [(c["name"], c["email"]) for c in contacts if c.get("email_source") == "website"]
+    examples = [((c.get("name") or ""), c["email"]) for c in contacts if c.get("email_source") == "website"]
     examples += [(e.get("name", ""), e.get("email", "")) for e in profile.get("staff_email_examples") or []]
     pattern = infer_pattern(examples, domain) if domain else None
     for c in contacts:
         c["guessed_email"] = None
         if not c.get("email") and pattern:
-            c["guessed_email"] = guess_email(pattern, c["name"], domain)
+            c["guessed_email"] = guess_email(pattern, (c.get("name") or ""), domain)
             c["email_status"] = "guessed" if c["guessed_email"] else c["email_status"]
 
     # 5. a buyer still has no real email (or none were named): add the district's general

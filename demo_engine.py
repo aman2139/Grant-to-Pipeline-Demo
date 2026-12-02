@@ -281,8 +281,23 @@ def load_partners() -> dict[str, dict]:
 KEY_ENV_NAMES = ("ANTHROPIC_API_KEY", "DEMO_ANTHROPIC_API_KEY")
 
 
+def _clean_key(raw: str | None) -> str:
+    return (raw or "").strip().strip("'\"")
+
+
+def _usable_key(key: str) -> bool:
+    """HTTP headers can't carry spaces or characters like the '…' of a truncated copy."""
+    return bool(key) and key.isascii() and not any(ch.isspace() for ch in key)
+
+
 def api_key() -> str | None:
-    return next((os.environ[n] for n in KEY_ENV_NAMES if os.environ.get(n)), None)
+    key = next((_clean_key(os.environ[n]) for n in KEY_ENV_NAMES if _clean_key(os.environ.get(n))), "")
+    return key if _usable_key(key) else None
+
+
+def api_key_malformed() -> bool:
+    """A key is set but can't be used as-is (usually copied shortened, with '…')."""
+    return any(_clean_key(os.environ.get(n)) for n in KEY_ENV_NAMES) and api_key() is None
 
 
 def requests_errors() -> tuple:
@@ -292,8 +307,7 @@ def requests_errors() -> tuple:
 
 def has_apollo_key() -> bool:
     """True only for a usable key, so the toolbar never says Apollo is connected when it isn't."""
-    key = (os.environ.get("APOLLO_API_KEY") or "").strip().strip("'\"")
-    return bool(key) and key.isascii() and not any(ch.isspace() for ch in key)
+    return _usable_key(_clean_key(os.environ.get("APOLLO_API_KEY")))
 
 
 def has_api_key() -> bool:
@@ -569,7 +583,7 @@ def contact_rows(a: dict) -> list[dict]:
             # e.g. "Main office" / "Peoria Unified School District 11": readable in HubSpot's contact list
             first, last = "Main office", a["display_name"]
         else:
-            parts = re.sub(r"^(dr|mr|mrs|ms)\.?\s+", "", c["name"].strip(), flags=re.I).split()
+            parts = re.sub(r"^(dr|mr|mrs|ms)\.?\s+", "", (c.get("name") or "").strip(), flags=re.I).split()
             first, last = (parts[0] if parts else ""), (" ".join(parts[1:]) if len(parts) > 1 else "")
         rows.append({
             "First Name": first,
@@ -667,6 +681,10 @@ class Run:
                 self.cond.wait(timeout)
             return self.events[start:]
 
+    def wait_finished(self, timeout: float) -> bool:
+        with self.cond:
+            return self.cond.wait_for(lambda: self.finished, timeout)
+
     def start(self) -> None:
         threading.Thread(target=self._run_safe, daemon=True).start()
 
@@ -683,14 +701,19 @@ class Run:
                         self._record = rec
                         try:
                             self._live()
-                        except Stopped:
-                            # With "New accounts only", contacts already found are kept: the
-                            # finished accounts are written as this recording's result.
-                            saved_partial = self._save_partial() if self.new_only else 0
+                        except Exception:
+                            # Stopped, or something failed later on. With "New accounts only",
+                            # contacts already found are kept: the finished accounts are written
+                            # as this recording's result before the run ends.
+                            if self.new_only:
+                                try:
+                                    saved_partial = self._save_partial()
+                                except Exception:
+                                    traceback.print_exc()
                             raise
                         finally:
                             self._record = None
-                except Stopped:
+                except Exception:
                     if saved_partial:
                         ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
                         shutil.copy(tmp, ARCHIVE_DIR / time.strftime("run_%Y-%m-%d_%H%M%S.jsonl"))
@@ -709,7 +732,10 @@ class Run:
                       saved_accounts=getattr(self, "_saved_partial", 0))
         except Exception as e:  # surface any failure on screen rather than hanging the UI
             traceback.print_exc()
-            self.emit("error", msg=f"{type(e).__name__}: {e}")
+            # our own RuntimeErrors are already written for people; show other errors with their type
+            msg = str(e) if type(e) is RuntimeError else f"{type(e).__name__}: {e}"
+            self.emit("error", msg=msg, friendly=type(e) is RuntimeError,
+                      saved_accounts=getattr(self, "_saved_partial", 0))
         finally:
             with self.cond:
                 self.finished = True
@@ -1043,7 +1069,11 @@ class Run:
         p = dict(p)
         for key in ("contacts", "safety_stack", "incidents", "procurement", "sources", "staff_email_examples"):
             p[key] = list(p.get(key) or [])
-        p["contacts"] = p["contacts"][:3]
+        # a truncated tool call can leave half-filled entries; keep only real, named people
+        p["contacts"] = [c for c in p["contacts"]
+                         if isinstance(c, dict) and str(c.get("name") or "").strip()][:3]
+        p["staff_email_examples"] = [e for e in p["staff_email_examples"]
+                                     if isinstance(e, dict) and e.get("email")]
         if not isinstance(p.get("general_contact"), dict):
             p["general_contact"] = {}
         p["sources"] = list(dict.fromkeys(s for s in p["sources"] if s.startswith("http")))

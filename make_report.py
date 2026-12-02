@@ -14,11 +14,18 @@ sys.path.insert(0, str(Path(__file__).parent))
 import demo_engine as eng  # noqa: E402
 
 def main() -> None:
+    if len(sys.argv) < 3:
+        raise SystemExit("usage: python make_report.py <run file .jsonl> <output .html> [--fragment]")
     src, out = Path(sys.argv[1]), Path(sys.argv[2])
+    if not src.exists():
+        raise SystemExit(f"{src} not found. Saved runs are in data/runs/ and data/runs/archive/")
     events = [json.loads(l) for l in src.read_text().splitlines() if l.strip()]
 
     stages = {e["stage"]: e["summary"] for e in events if e["type"] == "stage" and e["status"] == "done"}
-    done = next(e for e in events if e["type"] == "done")
+    done = next((e for e in events if e["type"] == "done"), None)
+    if done is None:
+        raise SystemExit(f"{src} is an unfinished run (it has no results). Pick a finished run, "
+                         f"e.g. data/runs/last_run.jsonl or a file in data/runs/archive/")
     run = next((e for e in events if e["type"] == "run"), {})
     matches = [r for e in events if e["type"] == "matches" for r in e["rows"]]
     claude_calls = [m for m in matches if m["method"] in ("claude", "claude_reject")]

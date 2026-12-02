@@ -1,6 +1,7 @@
 """Web UI for the live grant-to-pipeline demo.
 
-    uvicorn demo_server:app --port 8000      # then open http://localhost:8000
+    python demo_server.py                    # then open http://localhost:8000
+    (or: uvicorn demo_server:app --port 8000 --timeout-graceful-shutdown 3)
 
 Endpoints:
     GET  /                       the demo page (static/demo.html)
@@ -20,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -29,7 +31,20 @@ from pydantic import BaseModel
 import demo_engine as engine
 
 STATIC = Path(__file__).parent / "static"
-app = FastAPI(title="Grant-to-Pipeline demo")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    # Server stopping (Ctrl+C or a code reload) during a run: stop it properly, so open Claude
+    # streams close and, with New accounts on, contacts already found are saved first.
+    run = engine.current_run()
+    if run and not run.finished:
+        run.stop()
+        await asyncio.to_thread(run.wait_finished, 10.0)
+
+
+app = FastAPI(title="Grant-to-Pipeline demo", lifespan=lifespan)
 
 
 class RunRequest(BaseModel):
@@ -52,6 +67,7 @@ def status() -> dict:
     return {
         "has_key": engine.has_api_key(),
         "has_hubspot": bool(os.environ.get("HUBSPOT_TOKEN")),
+        "key_malformed": engine.api_key_malformed(),
         "has_apollo": engine.has_apollo_key(),
         "worked_count": len(engine.worked_districts()),
         "replay_available": bool(src),
@@ -67,6 +83,9 @@ def status() -> dict:
 def run(req: RunRequest) -> dict:
     if req.mode not in ("live", "replay"):
         raise HTTPException(400, "mode must be live or replay")
+    if req.mode == "live" and engine.api_key_malformed():
+        raise HTTPException(400, "The Anthropic key in .env contains a space or a character like '…', "
+                                 "so it was probably copied shortened. Copy the full key again and restart the server")
     if req.mode == "live" and not engine.has_api_key():
         raise HTTPException(400, "No Anthropic key (ANTHROPIC_API_KEY or DEMO_ANTHROPIC_API_KEY) -- use replay mode or add the key")
     source = None
@@ -182,16 +201,34 @@ def push_to_hubspot() -> JSONResponse:
     if not os.environ.get("HUBSPOT_TOKEN"):
         raise HTTPException(400, "HUBSPOT_TOKEN is not set")
     import push
-    push.ensure_custom_properties()
+    import requests
     pushed = []
-    for a in run.accounts:
-        row = {
-            "recipient": a["display_name"], "matched_district_name": a["display_name"],
-            "state": a["state"], "award_amount": a["award_amount"],
-            "total_score": a["score"]["total"], "why_now": a.get("why_now", ""),
-            "draft_email": a.get("email", ""),
-        }
-        cid = push.upsert_company(row, a["routed_to"])
-        push.create_followup_task(cid, row, a["routed_to"])
-        pushed.append({"name": a["display_name"], "company_id": cid})
+    try:
+        push.ensure_custom_properties()
+        for a in run.accounts:
+            row = {
+                "recipient": a["display_name"], "matched_district_name": a["display_name"],
+                "state": a["state"], "award_amount": a["award_amount"],
+                "total_score": (a.get("score") or {}).get("total", 0), "why_now": a.get("why_now", ""),
+                "draft_email": a.get("email", ""),
+            }
+            cid = push.upsert_company(row, a.get("routed_to", ""))
+            push.create_followup_task(cid, row, a.get("routed_to", ""))
+            pushed.append({"name": a["display_name"], "company_id": cid})
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else "?"
+        hint = " Check that HUBSPOT_TOKEN is valid and has CRM write scopes." if code in (401, 403) else ""
+        raise HTTPException(502, f"HubSpot refused the push ({code}) after {len(pushed)} companies.{hint}")
+    except requests.RequestException as e:
+        raise HTTPException(502, f"Couldn't reach HubSpot ({type(e).__name__}) after {len(pushed)} companies.")
     return JSONResponse({"pushed": pushed})
+
+
+if __name__ == "__main__":
+    # `python demo_server.py` is the simplest way to start the demo. It reloads when code changes,
+    # and on Ctrl+C or a reload it waits at most 3 s for open browser streams instead of until the
+    # current run ends (a browser watching a run keeps its event stream open).
+    import uvicorn
+    port = int(os.environ.get("PORT", "8000"))
+    print(f"Grant -> Pipeline demo: open http://localhost:{port}  (Ctrl+C to stop)")
+    uvicorn.run("demo_server:app", host="127.0.0.1", port=port, reload=True, timeout_graceful_shutdown=3)

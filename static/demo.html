@@ -821,7 +821,9 @@ $("#copyTsv").onclick=()=>copy(toTSV(state.companies));
 $("#pushBtn").onclick=async()=>{
   if(!confirm(`Create or update ${state.companies.length} companies and follow-up tasks in your HubSpot account?`)) return;
   $("#pushBtn").disabled=true;
-  const r=await fetch("/api/push",{method:"POST"}); const j=await r.json();
+  let r, j={};
+  try{ r=await fetch("/api/push",{method:"POST"}); j=await r.json().catch(()=>({})); }
+  catch(e){ $("#pushBtn").disabled=false; toast("Couldn't reach the server"); return; }
   $("#pushBtn").disabled=false;
   toast(r.ok? `Pushed ${j.pushed.length} companies to HubSpot` : (j.detail||"Push failed"));
 };
@@ -911,9 +913,14 @@ function finish(ok, ev, stopped){
     ban.append(msg, acts); ban.className="banner ok on";
     showPane("pipeline");
   } else {
-    msg.append(el("b","","The run stopped before it finished"),
-      ((ev && ev.msg) ? ev.msg+". " : "")+(status && status.replay_available ? "Check the API key and network, or switch to Replay to show the last recorded run." : "Check the API key and network, then run again."));
+    const saved=(ev && ev.saved_accounts)||0;
+    const advice = (ev && ev.friendly) ? "" :
+      (status && status.replay_available ? "Check the API key and network, or switch to Replay to show the last recorded run." : "Check the API key and network, then run again.");
+    msg.append(el("b","", (ev && ev.friendly) ? "The run couldn't start" : "The run stopped before it finished"),
+      ((ev && ev.msg) ? ev.msg.replace(/\.?$/, ". ") : "") +
+      (saved ? `${saved} account${saved===1?"":"s"} whose contacts were already found ${saved===1?"was":"were"} saved to Past results. ` : "") + advice);
     ban.append(msg); ban.className="banner err on";
+    refreshWorked();
   }
 }
 
@@ -925,10 +932,14 @@ async function start(runId){
   document.body.classList.add("running");
   $("#runBtn").className="btn primary";
   $("#runBtn").disabled=true; $("#runBtn").textContent="Running…";
-  const r = await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({mode, top_n:Number($("#topN").value), speed: 1, run_id: runId,
-                         new_only: mode==="live" && $("#newOnly").checked})});
-  if(!r.ok){ const j=await r.json(); document.body.classList.remove("running"); toast(j.detail||"Could not start the run"); $("#runBtn").disabled=false; $("#runBtn").textContent="Run pipeline"; return; }
+  const failStart = msg => { document.body.classList.remove("running"); toast(msg); $("#runBtn").disabled=false; $("#runBtn").textContent="Run pipeline"; };
+  let r;
+  try{
+    r = await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({mode, top_n:Number($("#topN").value), speed: 1, run_id: runId,
+                           new_only: mode==="live" && $("#newOnly").checked})});
+  }catch(e){ failStart("Couldn't reach the server. Is it still running in the terminal?"); return; }
+  if(!r.ok){ const j=await r.json().catch(()=>({})); failStart(j.detail||"Could not start the run"); return; }
   $("#stopBtn").hidden=false;
   runStart=Date.now();
   tick=setInterval(()=>{ const s=(Date.now()-runStart)/1000; $("#k-time").textContent = s<60? s.toFixed(0)+"s" : Math.floor(s/60)+"m "+String(Math.floor(s%60)).padStart(2,"0")+"s"; },250);
@@ -938,10 +949,21 @@ let lastI = -1;
 function connect(){
   es = new EventSource("/api/events?since="+(lastI+1));
   es.onmessage = m => { const ev=JSON.parse(m.data); if(ev.i<=lastI) return; lastI=ev.i; handle(ev); };
-  es.addEventListener("end", ()=>{ if(es){ es.close(); es=null; } if(tick) finish(true); });
-  // Network blip: resume exactly where we left off instead of replaying from zero.
-  es.onerror = ()=>{ if(es){ es.close(); es=null; } if(tick) setTimeout(connect, 1000); };
+  // "end" is sent after the run is fully finished and archived, so counts read now are current.
+  es.addEventListener("end", ()=>{ if(es){ es.close(); es=null; } if(tick) finish(true); refreshWorked(); });
+  // Network blip: resume exactly where we left off. If the server itself went away or restarted
+  // (it no longer has this run), stop waiting and say so instead of spinning forever.
+  es.onerror = async ()=>{
+    if(es){ es.close(); es=null; }
+    if(!tick) return;
+    let st=null; try{ st=await (await fetch("/api/status")).json(); }catch(e){}
+    if(st && st.running){ setTimeout(connect, 1000); return; }
+    if(!st){ reconnectFails=(reconnectFails||0)+1; if(reconnectFails<5){ setTimeout(connect, 1500); return; } }
+    reconnectFails=0;
+    finish(false, {msg: st ? "The server restarted during the run, so it was lost" : "Lost connection to the server"});
+  };
 }
+let reconnectFails=0;
 $("#runBtn").onclick=start;
 async function stopRun(){
   const sb=$("#stopBtn");
@@ -988,7 +1010,12 @@ async function selectRun(id){
   hist.current=id;
   document.querySelectorAll(".run-item").forEach(b=>b.classList.toggle("on", b.dataset.id===id));
   const r=hist.runs.find(x=>x.id===id);
-  let data; try{ data=await (await fetch("/api/runs/"+encodeURIComponent(id))).json(); }catch(e){ toast("Couldn't load that run"); return; }
+  let data;
+  try{
+    const resp=await fetch("/api/runs/"+encodeURIComponent(id));
+    data=await resp.json();
+    if(!resp.ok || !Array.isArray(data.accounts)) throw new Error(data.detail||"missing");
+  }catch(e){ toast("That run is no longer available"); openHistory(); return; }
   hist.data=data;
   $("#histContent").hidden=false;
   const s=data.summary||{}; const sum=$("#histSummary"); sum.innerHTML="";
@@ -1118,6 +1145,7 @@ async function loadStatus(){
   const live=document.querySelector('#modeSeg [data-mode="live"]'), rep=document.querySelector('#modeSeg [data-mode="replay"]');
   live.disabled=!status.has_key; rep.disabled=!status.replay_available;
   if(status.has_key){ pill.textContent = status.has_apollo ? "Claude + Apollo connected" : "Claude connected"; pill.className="pill live"; }
+  else if(status.key_malformed){ pill.textContent="Anthropic key looks wrong: copy it again"; pill.className="pill replay"; }
   else { pill.textContent="No API key, replay only"; pill.className="pill replay"; }
   if(!status.has_key && status.replay_available){ rep.click(); }
   const ban=$("#banner");

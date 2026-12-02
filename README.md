@@ -78,8 +78,12 @@ emails typing out. It ends on a ranked pipeline with HubSpot-ready exports.
 ```bash
 pip install -r requirements.txt
 export ANTHROPIC_API_KEY=...            # or put it in .env
-uvicorn demo_server:app --port 8000     # open http://localhost:8000
+python demo_server.py                   # open http://localhost:8000
 ```
+
+`python demo_server.py` reloads on code changes and, on Ctrl+C or a reload, stops any run in
+progress within a few seconds. (Plain `uvicorn demo_server:app` works too, but without
+`--timeout-graceful-shutdown 3` it waits for an open browser tab's run to finish before exiting.)
 
 | Stage | What the audience sees | Engine |
 |---|---|---|
@@ -98,8 +102,18 @@ the last live run event-for-event with no API calls -- the safety net for bad co
 Wi-Fi. Every live run is recorded to `data/runs/last_run.jsonl`; copy a good one to
 `data/runs/sample_run.jsonl` and commit it so replay works on a fresh clone too.
 *Stop* (or Esc) ends a run within about a second: open Claude streams are closed, and a
-stopped run is never saved, so Replay keeps the last complete run. In the headless
+stopped run never replaces the last complete run that Replay plays. In the headless
 `python demo_engine.py 5`, Ctrl+C does the same.
+
+**New accounts** (toolbar switch, `N`): Run skips every district already in Past results and
+researches the next ones by award size and enrollment. With it on, a run that is stopped or
+fails after contacts were found saves those accounts to Past results as a "Stopped early" run.
+*Start fresh* (in Past results) makes every district eligible again; nothing is deleted.
+
+**Past results** (`H`): every finished run, saved in `data/runs/archive/` (kept off GitHub),
+with each contact's district, name, title, email and its source, phone, district main line,
+score, owner and award. Search, filter to contacts with email, download that run's HubSpot
+CSVs, or replay it.
 
 | Key | Action |
 |---|---|
@@ -109,6 +123,8 @@ stopped run is never saved, so Replay keeps the last complete run. In the headle
 | `F` | Follow live on/off |
 | `M` | Switch Live / Replay |
 | `P` | Present mode (20% larger, for projectors) |
+| `N` | New accounts on/off |
+| `H` | Past results |
 | `?` | Show the shortcut list |
 
 **Getting it into HubSpot:** download both CSVs, then Contacts → Import → *Multiple files
