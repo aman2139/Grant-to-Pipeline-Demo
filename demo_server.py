@@ -7,6 +7,9 @@ Endpoints:
     GET  /api/status             key present? recorded run available? run in progress?
     POST /api/run                {"mode": "live"|"replay", "top_n": 5, "speed": 1.0}
     POST /api/stop               stop the current run (open Claude streams close; replay not overwritten)
+    GET  /api/runs               saved runs, newest first (archive, last run, committed sample)
+    GET  /api/runs/{id}          one saved run's accounts and contacts
+    GET  /api/runs/{id}/{kind}.csv  that run's HubSpot companies / contacts CSV
     GET  /api/events?since=N     SSE stream of run events from index N
     GET  /api/export/{kind}.csv  kind = companies | contacts (HubSpot import format)
     POST /api/push               push the finished accounts to HubSpot (needs HUBSPOT_TOKEN)
@@ -32,6 +35,7 @@ class RunRequest(BaseModel):
     mode: str = "live"
     top_n: int = 5
     speed: float = 1.0
+    run_id: str | None = None      # replay this saved run (see /api/runs) instead of the latest
 
 
 @app.get("/")
@@ -62,13 +66,53 @@ def run(req: RunRequest) -> dict:
         raise HTTPException(400, "mode must be live or replay")
     if req.mode == "live" and not engine.has_api_key():
         raise HTTPException(400, "No Anthropic key (ANTHROPIC_API_KEY or DEMO_ANTHROPIC_API_KEY) -- use replay mode or add the key")
-    if req.mode == "replay" and not engine.replay_source():
+    source = None
+    if req.mode == "replay" and req.run_id:
+        source = engine.run_path(req.run_id)
+        if not source:
+            raise HTTPException(404, "That saved run no longer exists")
+    elif req.mode == "replay" and not engine.replay_source():
         raise HTTPException(400, "No recorded run yet -- do one live run first")
     try:
-        engine.start_run(req.mode, max(1, min(req.top_n, 12)), max(0.25, min(req.speed, 8.0)))
+        engine.start_run(req.mode, max(1, min(req.top_n, 12)), max(0.25, min(req.speed, 8.0)), source)
     except RuntimeError as e:
         raise HTTPException(409, str(e))
     return {"ok": True}
+
+
+@app.get("/api/runs")
+def runs() -> dict:
+    """Every finished saved run, newest first."""
+    return {"runs": engine.list_runs()}
+
+
+def _saved_run(run_id: str) -> dict:
+    path = engine.run_path(run_id)
+    run = engine.read_run(path) if path else None
+    if not run:
+        raise HTTPException(404, "That saved run doesn't exist or didn't finish")
+    return run
+
+
+@app.get("/api/runs/{run_id}")
+def run_detail(run_id: str) -> dict:
+    run = _saved_run(run_id)
+    done = run["done"]
+    return {"id": run_id, "summary": done.get("summary"), "accounts": done.get("accounts") or [],
+            "started_at": run["start"].get("started_at")}
+
+
+@app.get("/api/runs/{run_id}/{kind}.csv")
+def run_export(run_id: str, kind: str) -> Response:
+    accounts = _saved_run(run_id)["done"].get("accounts") or []
+    if kind == "companies":
+        body = engine.to_csv([engine.company_row(a) for a in accounts], engine.COMPANY_COLUMNS)
+    elif kind == "contacts":
+        body = engine.to_csv([c for a in accounts for c in engine.contact_rows(a)], engine.CONTACT_COLUMNS)
+    else:
+        raise HTTPException(404, "kind must be companies or contacts")
+    return Response(body, media_type="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="hubspot_{kind}_{run_id}.csv"'})
 
 
 @app.post("/api/stop")

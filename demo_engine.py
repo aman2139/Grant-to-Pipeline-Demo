@@ -306,6 +306,93 @@ def replay_source() -> Path | None:
     return None
 
 
+# --------------------------------------------------------------------------- saved runs
+
+_ARCHIVE_ID = re.compile(r"^a-(\d{4}-\d{2}-\d{2}_\d{6})$")
+_runs_cache: dict[str, tuple[float, dict | None]] = {}
+
+
+def run_path(run_id: str) -> Path | None:
+    """Map a public run id to a file. Only these three shapes exist, so an id can
+    never point outside data/runs."""
+    if run_id == "last":
+        return LAST_RUN if LAST_RUN.exists() else None
+    if run_id == "sample":
+        return SAMPLE_RUN if SAMPLE_RUN.exists() else None
+    m = _ARCHIVE_ID.match(run_id)
+    if m:
+        p = ARCHIVE_DIR / f"run_{m.group(1)}.jsonl"
+        return p if p.exists() else None
+    return None
+
+
+def read_run(path: Path) -> dict | None:
+    """The run's final `done` event plus its start event, or None for an unfinished file."""
+    key = str(path)
+    mtime = path.stat().st_mtime
+    cached = _runs_cache.get(key)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    start, done = None, None
+    with open(path) as f:
+        for line in f:
+            if '"type": "run"' in line[:80] and start is None:
+                start = json.loads(line)
+            elif '"type": "done"' in line[:80]:
+                done = json.loads(line)
+    result = None
+    if done:
+        result = {"start": start or {}, "done": done}
+    _runs_cache[key] = (mtime, result)
+    return result
+
+
+def list_runs() -> list[dict]:
+    """Every finished saved run, newest first. Duplicate files (last_run is a copy of the
+    newest archive; the committed sample may be one too) are shown once."""
+    import hashlib
+    candidates: list[tuple[str, Path, str]] = []
+    if ARCHIVE_DIR.exists():
+        for p in sorted(ARCHIVE_DIR.glob("run_*.jsonl"), reverse=True):
+            rid = "a-" + p.stem.removeprefix("run_")
+            if _ARCHIVE_ID.match(rid):
+                candidates.append((rid, p, "archive"))
+    for rid, p, kind in (("last", LAST_RUN, "last"), ("sample", SAMPLE_RUN, "sample")):
+        if p.exists():
+            candidates.append((rid, p, kind))
+    seen: dict[str, dict] = {}
+    out = []
+    for rid, p, kind in candidates:
+        digest = hashlib.md5(p.read_bytes()).hexdigest()
+        if digest in seen:
+            if kind == "sample":
+                seen[digest]["committed"] = True
+            continue
+        run = read_run(p)
+        if not run:
+            continue
+        done, start = run["done"], run["start"]
+        accounts = done.get("accounts") or []
+        people = [c for a in accounts for c in ((a.get("profile") or {}).get("contacts") or [])]
+        summary = done.get("summary") or {}
+        when = start.get("started_at")
+        if not when and kind == "archive":
+            when = time.mktime(time.strptime(p.stem.removeprefix("run_"), "%Y-%m-%d_%H%M%S"))
+        entry = {
+            "id": rid, "kind": kind, "committed": kind == "sample",
+            "finished_at": when,
+            "file": str(p.relative_to(DATA_DIR.parent)) if p.is_relative_to(DATA_DIR.parent) else p.name,
+            "accounts": len(accounts), "contacts": len(people),
+            "with_email": sum(1 for c in people if c.get("email")),
+            "tier_a": sum(1 for a in accounts if (a.get("score") or {}).get("tier") == "A"),
+            "cost_usd": summary.get("cost_usd"), "seconds": summary.get("seconds"),
+            "has_contact_step": any(c.get("email_source") is not None or c.get("is_general") for c in people),
+        }
+        seen[digest] = entry
+        out.append(entry)
+    return out
+
+
 # --------------------------------------------------------------------------- scoring
 
 def score_account(acct: dict) -> dict:
@@ -480,8 +567,10 @@ class Stopped(Exception):
 
 
 class Run:
-    def __init__(self, mode: str = "live", top_n: int = 5, replay_speed: float = 1.0):
+    def __init__(self, mode: str = "live", top_n: int = 5, replay_speed: float = 1.0,
+                 source: Path | None = None):
         self.mode = mode
+        self.source = source            # replay a specific saved run instead of the latest
         self.top_n = top_n
         self.replay_speed = replay_speed
         self.events: list[dict] = []
@@ -573,7 +662,7 @@ class Run:
 
     # --- replay ------------------------------------------------------------
     def _replay(self) -> None:
-        src = replay_source()
+        src = self.source or replay_source()
         if not src:
             raise RuntimeError("No recorded run to replay yet. Do one live run first.")
         recorded = [json.loads(line) for line in src.read_text().splitlines() if line.strip()]
@@ -596,7 +685,7 @@ class Run:
         import anthropic
         key = api_key()
         self.client = anthropic.Anthropic(max_retries=4, **({"api_key": key} if key else {}))
-        self.emit("run", mode="live", top_n=self.top_n,
+        self.emit("run", mode="live", top_n=self.top_n, started_at=round(time.time()),
                   models={"research": RESEARCH_MODEL, "draft": DRAFT_MODEL, "match": ADJUDICATION_MODEL})
 
         grantees = self._stage_ingest()
@@ -1049,12 +1138,12 @@ _current: Run | None = None
 _current_lock = threading.Lock()
 
 
-def start_run(mode: str, top_n: int, replay_speed: float = 1.0) -> Run:
+def start_run(mode: str, top_n: int, replay_speed: float = 1.0, source: Path | None = None) -> Run:
     global _current
     with _current_lock:
         if _current and not _current.finished:
             raise RuntimeError("A run is already in progress")
-        _current = Run(mode=mode, top_n=top_n, replay_speed=replay_speed)
+        _current = Run(mode=mode, top_n=top_n, replay_speed=replay_speed, source=source)
         _current.start()
         return _current
 

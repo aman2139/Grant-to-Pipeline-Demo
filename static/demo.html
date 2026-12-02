@@ -269,6 +269,43 @@ body.running .hero{display:none}
   .tabs .sp{margin-left:0}
   .brand{width:100%}
 }
+/* past results browser */
+dialog#history{border:0;padding:0;border-radius:var(--r-lg);background:var(--bg);color:var(--label);width:min(1320px,calc(100vw - 32px));height:min(860px,calc(100vh - 32px));box-shadow:0 24px 60px rgba(0,0,0,.3);overflow:hidden}
+dialog#history[open]{display:flex;flex-direction:column}
+dialog#history::backdrop{background:rgba(0,0,0,.32)}
+.hist-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:.5px solid var(--sep);background:var(--surface)}
+.hist-head h2{margin:0;font:600 20px/1.2 var(--f-display);letter-spacing:-.01em}
+.hist-body{flex:1;min-height:0;display:grid;grid-template-columns:260px minmax(0,1fr)}
+.hist-runs{overflow:auto;border-right:.5px solid var(--sep);padding:10px;display:flex;flex-direction:column;gap:4px;background:var(--surface)}
+.run-item{display:flex;flex-direction:column;gap:2px;text-align:left;border:0;background:none;border-radius:10px;padding:10px 12px;color:var(--label)}
+.run-item:hover{background:var(--fill2)}
+.run-item.on{background:var(--blue-tint)}
+.run-item .when{font-weight:600;font-size:14px}
+.run-item .meta{font-size:12px;color:var(--label2);font-variant-numeric:tabular-nums}
+.run-item .flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+.hist-detail{min-width:0;overflow:auto;padding:16px 20px;display:flex;flex-direction:column}
+#histContent{display:flex;flex-direction:column;gap:12px;min-height:0}
+#histContent[hidden]{display:none}
+.hist-summary{font-size:14px;color:var(--label2);font-variant-numeric:tabular-nums}
+.hist-summary b{color:var(--label);font-weight:600}
+.hist-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.hist-tools input[type=search]{flex:1;min-width:220px;border:0;border-radius:9px;background:var(--fill);padding:8px 12px;font-size:14px}
+.hist-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.hist-table-wrap{max-height:none}
+.hist-table{min-width:1120px}
+.hist-table td{font-size:13.5px}
+.hist-table td:nth-child(n+2){white-space:nowrap}
+.hist-table td.ent{min-width:240px}
+.hist-table tr.grp td{border-top:1px solid var(--sep)}
+.hist-table td.ent b{display:block;font-weight:600}
+.hist-table td.ent .mini a{color:var(--blue)}
+.hist-table .cont{white-space:nowrap}
+.hist-table .muted{color:var(--label3)}
+.hist-table .guess{color:var(--label2);text-decoration:underline dotted;text-underline-offset:3px}
+.mono{font-family:var(--f-mono);font-size:12px}
+.hist-table .email-cell{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.hist-table .email-cell span:first-child{user-select:all}
+@media (max-width:820px){ .hist-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)} .hist-runs{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:.5px solid var(--sep)} .run-item{min-width:180px} }
 .btn.danger{color:var(--red)}
 .btn.keys-btn{width:31px;padding:7px 0;justify-content:center;color:var(--label2)}
 kbd{display:inline-block;min-width:24px;padding:2px 7px;border-radius:6px;background:var(--fill);box-shadow:inset 0 -1px 0 var(--sep);font:600 12px/1.4 var(--f-text);text-align:center;color:var(--label)}
@@ -296,6 +333,7 @@ dialog#keys form{display:flex;justify-content:flex-end}
         <select id="topN"><option>3</option><option selected>5</option><option>8</option><option>12</option></select>
       </label>
       <button type="button" class="btn" id="presentBtn" aria-pressed="false" aria-keyshortcuts="P" title="Larger text for projectors (P)">Present</button>
+      <button type="button" class="btn" id="historyBtn" aria-keyshortcuts="H" title="Contacts from earlier runs (H)">Past results</button>
       <button type="button" class="btn keys-btn" id="keysBtn" aria-label="Keyboard shortcuts" aria-keyshortcuts="Shift+Slash" title="Keyboard shortcuts (?)">?</button>
       <button type="button" class="btn danger" id="stopBtn" hidden aria-keyshortcuts="Escape" title="Stop the run (Esc)">Stop</button>
       <button type="button" class="btn primary" id="runBtn" aria-keyshortcuts="R" title="Run the pipeline (R)">Run pipeline</button>
@@ -395,9 +433,39 @@ dialog#keys form{display:flex;justify-content:flex-end}
     <dt><kbd>F</kbd></dt><dd>Turn Follow live on or off</dd>
     <dt><kbd>M</kbd></dt><dd>Switch between Live and Replay</dd>
     <dt><kbd>P</kbd></dt><dd>Present mode (larger text)</dd>
+    <dt><kbd>H</kbd></dt><dd>Past results</dd>
     <dt><kbd>?</kbd></dt><dd>Show this list</dd>
   </dl>
   <form method="dialog"><button class="btn primary" type="submit">Done</button></form>
+</dialog>
+<dialog id="history" aria-labelledby="historyTitle">
+  <div class="hist-head">
+    <h2 id="historyTitle">Past results</h2>
+    <form method="dialog"><button class="btn" type="submit">Close</button></form>
+  </div>
+  <div class="hist-body">
+    <nav class="hist-runs" id="histRuns" aria-label="Saved runs"></nav>
+    <section class="hist-detail" id="histDetail">
+      <div class="empty" id="histEmpty"><b>No saved runs yet</b>Each live run that finishes is saved here automatically.</div>
+      <div id="histContent" hidden>
+        <div class="hist-summary" id="histSummary"></div>
+        <div class="hist-tools">
+          <input type="search" id="histSearch" placeholder="Search district, name, email or title" aria-label="Search this run">
+          <label class="pick" for="histEmailOnly"><input type="checkbox" class="switch" id="histEmailOnly"> Only with email</label>
+          <span class="hist-actions">
+            <a class="btn" id="histContacts" href="#">Contacts CSV</a>
+            <a class="btn" id="histCompanies" href="#">Companies CSV</a>
+            <button type="button" class="btn primary" id="histReplay">Replay this run</button>
+          </span>
+        </div>
+        <div class="scroll hist-table-wrap"><table class="tbl hist-table">
+          <thead><tr><th>District</th><th class="num">Score</th><th>Contact</th><th>Email</th><th>Phone</th><th>Main line</th><th>Owner</th><th>Lead with</th><th class="num">Award</th></tr></thead>
+          <tbody id="histBody"></tbody>
+        </table></div>
+        <p class="mini" id="histNote"></p>
+      </div>
+    </section>
+  </div>
 </dialog>
 
 <script>
@@ -828,14 +896,16 @@ function finish(ok, ev, stopped){
   }
 }
 
-async function start(){
+async function start(runId){
+  if(typeof runId!=="string") runId=null;          // called from a click: replay/live per the toggle
   if(state && state.final && !confirm("Start a new run? The current results will be cleared from this screen.")) return;
+  if(runId){ const rep=document.querySelector('#modeSeg [data-mode="replay"]'); rep.disabled=false; rep.click(); }
   resetState();
   document.body.classList.add("running");
   $("#runBtn").className="btn primary";
   $("#runBtn").disabled=true; $("#runBtn").textContent="Running…";
   const r = await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({mode, top_n:Number($("#topN").value), speed: 1})});
+    body:JSON.stringify({mode, top_n:Number($("#topN").value), speed: 1, run_id: runId})});
   if(!r.ok){ const j=await r.json(); document.body.classList.remove("running"); toast(j.detail||"Could not start the run"); $("#runBtn").disabled=false; $("#runBtn").textContent="Run pipeline"; return; }
   $("#stopBtn").hidden=false;
   runStart=Date.now();
@@ -862,11 +932,110 @@ $("#stopBtn").onclick=stopRun;
 
 /* keyboard shortcuts: single keys, ignored while typing or with modifier keys held */
 $("#keysBtn").onclick=()=>$("#keys").showModal();
+
+/* past results: every saved run, with each contact as a row */
+const hist = {runs:[], current:null, data:null};
+const fmtWhen = r => {
+  if(r.finished_at) return new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(r.finished_at*1000));
+  return r.kind==="sample" ? "Committed run" : "Earlier run";
+};
+async function openHistory(){
+  $("#history").showModal();
+  $("#histRuns").innerHTML=""; $("#histRuns").append(el("div","mini","Loading…"));
+  try{ hist.runs = (await (await fetch("/api/runs")).json()).runs || []; }
+  catch(e){ hist.runs=[]; toast("Couldn't load saved runs"); }
+  const nav=$("#histRuns"); nav.innerHTML="";
+  $("#histEmpty").hidden = hist.runs.length>0; $("#histContent").hidden = true;
+  hist.runs.forEach(r=>{
+    const b=el("button","run-item"); b.type="button"; b.dataset.id=r.id;
+    b.append(el("span","when",fmtWhen(r)));
+    b.append(el("span","meta",`${r.accounts} accounts · ${r.contacts} contacts · ${r.with_email} with email`));
+    b.append(el("span","meta",`${r.cost_usd!=null? "$"+Number(r.cost_usd).toFixed(2) : ""}${r.seconds? " · "+Math.round(r.seconds)+"s":""}${r.tier_a? " · "+r.tier_a+" Tier A":""}`));
+    const flags=el("span","flags");
+    if(r.committed) flags.append(el("span","badge","On GitHub"));
+    if(r.kind==="last") flags.append(el("span","badge","Latest"));
+    if(!r.has_contact_step) flags.append(el("span","badge review","Before contact step"));
+    if(flags.childNodes.length) b.append(flags);
+    b.onclick=()=>selectRun(r.id);
+    nav.append(b);
+  });
+  if(hist.runs.length) selectRun(hist.current && hist.runs.some(r=>r.id===hist.current) ? hist.current : hist.runs[0].id);
+}
+async function selectRun(id){
+  hist.current=id;
+  document.querySelectorAll(".run-item").forEach(b=>b.classList.toggle("on", b.dataset.id===id));
+  const r=hist.runs.find(x=>x.id===id);
+  let data; try{ data=await (await fetch("/api/runs/"+encodeURIComponent(id))).json(); }catch(e){ toast("Couldn't load that run"); return; }
+  hist.data=data;
+  $("#histContent").hidden=false;
+  const s=data.summary||{}; const sum=$("#histSummary"); sum.innerHTML="";
+  sum.append(el("b","",fmtWhen(r)), ` · ${s.awards||"–"} awards, ${s.matched||"–"} matched, ${data.accounts.length} researched · ${r.contacts} contacts, ${r.with_email} with email · `,
+    `$${Number(s.cost_usd||0).toFixed(2)} AI · ${s.searches||0} searches · `, el("span","mono",r.file));
+  $("#histContacts").href=`/api/runs/${encodeURIComponent(id)}/contacts.csv`;
+  $("#histCompanies").href=`/api/runs/${encodeURIComponent(id)}/companies.csv`;
+  $("#histNote").textContent = r.has_contact_step ? "" : "This run was recorded before the Find contacts step existed, so it has no email sources, main lines or general inboxes.";
+  renderHistTable();
+}
+function renderHistTable(){
+  const body=$("#histBody"); body.innerHTML="";
+  if(!hist.data) return;
+  const q=$("#histSearch").value.trim().toLowerCase(), onlyEmail=$("#histEmailOnly").checked;
+  let shown=0;
+  [...hist.data.accounts].sort((a,b)=>((b.score||{}).total||0)-((a.score||{}).total||0)).forEach(a=>{
+    const p=a.profile||{}, s=a.score||{};
+    let people=[...(p.contacts||[])].sort((x,y)=>(x.is_general?1:0)-(y.is_general?1:0));
+    if(!people.length) people=[null];
+    const rows=people.filter(c=>{
+      if(onlyEmail && !(c && c.email)) return false;
+      if(!q) return true;
+      return [a.display_name, a.state, p.website_domain, c&&c.name, c&&c.title, c&&c.email, c&&c.guessed_email].filter(Boolean).join(" ").toLowerCase().includes(q);
+    });
+    rows.forEach((c,i)=>{
+      const tr=el("tr", i===0?"grp":"");
+      const ent=el("td","ent");
+      if(i===0){
+        ent.append(el("b","",a.display_name));
+        const m=el("div","mini",`${a.state}${a.enrollment? " · "+fmtInt(a.enrollment)+" students":""}`);
+        if(p.website_domain){ const l=el("a","",p.website_domain); l.href="https://"+p.website_domain; l.target="_blank"; l.rel="noopener"; m.append(" · ", l); }
+        ent.append(m);
+      }
+      const score=el("td","num"); if(i===0 && s.total!=null){ score.append(el("b","",String(s.total)), el("span","tier "+s.tier,s.tier)); }
+      const who=el("td","cont");
+      const em=el("td"); const ph=el("td");
+      if(c){
+        who.append(el("div","",c.name), el("div","mini",c.title||""));
+        const box=el("div","email-cell");
+        if(c.email) box.append(el("span","",c.email)); else if(c.guessed_email) box.append(el("span","guess",c.guessed_email));
+        const tag=emailTag(c); if(tag) box.append(tag);
+        if(!c.email && !c.guessed_email) box.append(el("span","muted","Not found"));
+        em.append(box);
+        ph.textContent=c.phone||""; if(!c.phone) ph.append(el("span","muted","–"));
+      } else {
+        who.append(el("span","muted","No contact found"));
+        em.append(el("span","muted","–")); ph.append(el("span","muted","–"));
+      }
+      tr.append(ent, score, who, em, ph,
+        el("td","", i===0 ? (a.district_phone||"–") : ""),
+        el("td","", i===0 ? (a.routed_to||"–") : ""),
+        el("td","", i===0 ? (a.wedge||"–") : ""),
+        el("td","num", i===0 ? money(a.award_amount) : ""));
+      body.append(tr); shown++;
+    });
+  });
+  if(!shown){ const tr=el("tr"); const td=el("td","muted","Nothing matches this search."); td.colSpan=9; tr.append(td); body.append(tr); }
+}
+$("#historyBtn").onclick=openHistory;
+$("#histSearch").oninput=renderHistTable;
+$("#histEmailOnly").onchange=renderHistTable;
+$("#histReplay").onclick=()=>{
+  if(document.body.classList.contains("running")){ toast("Stop the current run first"); return; }
+  const id=hist.current; $("#history").close(); start(id);
+};
 document.addEventListener("keydown", e=>{
   if(e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   const t=e.target;
   if(t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
-  if($("#keys").open) return;                     // the dialog handles its own keys (Esc closes it)
+  if($("#keys").open || $("#history").open) return;   // dialogs handle their own keys (Esc closes them)
   const k=e.key;
   const act = {
     "r": ()=>{ if(!$("#runBtn").disabled) start(); },
@@ -875,6 +1044,7 @@ document.addEventListener("keydown", e=>{
     "f": ()=>{ const f=$("#follow"); f.checked=!f.checked; toast(f.checked ? "Follow live on" : "Follow live off"); },
     "m": ()=>{ const other=document.querySelector(`#modeSeg button:not(.on)`); if(other && !other.disabled && !document.body.classList.contains("running")) other.click(); },
     "p": ()=>setPresent(!document.documentElement.classList.contains("present")),
+    "h": openHistory,
     "?": ()=>$("#keys").showModal(),
   }[k.toLowerCase()];
   if(!act) return;
