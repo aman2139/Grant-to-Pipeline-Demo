@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grant → Pipeline: How It's Built</title>
+<style>
+@page { size: Letter; margin: 0.7in 0.75in 0.8in; }
+:root{ --ink:#1d1d1f; --muted:#55575e; --faint:#8a8d94; --line:#dcdde1; --fill:#f3f4f6; --blue:#0066cc; --orange:#a34a00; --orange-bg:#fff2e6; --green:#1a7a33; --green-bg:#e9f6ec; }
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:10.5pt/1.5 -apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1{font-size:26pt;line-height:1.1;letter-spacing:-.02em;margin:0 0 6pt}
+h2{font-size:15pt;letter-spacing:-.01em;margin:22pt 0 6pt;padding-top:4pt;break-after:avoid}
+h3{font-size:11.5pt;margin:12pt 0 4pt;break-after:avoid}
+p{margin:0 0 7pt}
+ul,ol{margin:0 0 8pt;padding-left:16pt} li{margin:2pt 0}
+code{font:9pt/1.3 "SF Mono",Menlo,Consolas,monospace;background:var(--fill);padding:0 3pt;border-radius:3pt}
+.lede{font-size:12pt;color:var(--muted);margin-bottom:10pt}
+.meta{font-size:9pt;color:var(--faint);margin-bottom:16pt}
+.box{border:1px solid var(--line);border-radius:8pt;padding:10pt 12pt;margin:8pt 0 10pt;break-inside:avoid}
+.box.ai{background:var(--orange-bg);border-color:#f0c9a8}
+.box.ok{background:var(--green-bg);border-color:#b9dfc3}
+table{border-collapse:collapse;width:100%;margin:6pt 0 10pt;font-size:9.5pt;break-inside:auto}
+th{text-align:left;font-weight:600;color:var(--muted);border-bottom:1.2pt solid var(--ink);padding:4pt 6pt}
+td{border-bottom:.6pt solid var(--line);padding:5pt 6pt;vertical-align:top}
+tr{break-inside:avoid}
+td:first-child{font-weight:600}
+.tag{display:inline-block;font-size:8pt;font-weight:700;padding:0 4pt;border-radius:3pt;background:var(--orange-bg);color:var(--orange)}
+/* flow */
+.flow{display:flex;flex-wrap:wrap;gap:5pt;align-items:center;margin:8pt 0 4pt}
+.step{border:1px solid var(--line);border-radius:6pt;padding:5pt 7pt;font-size:8.8pt;line-height:1.25;background:#fff;width:84pt;min-height:42pt}
+.step b{display:block;font-size:9pt}
+.step.ai{background:var(--orange-bg);border-color:#f0c9a8}
+.arrow{color:var(--faint);font-size:11pt}
+.caption{font-size:8.5pt;color:var(--muted)}
+.qa{break-inside:avoid;margin:0 0 9pt}
+.qa .q{font-weight:700;margin-bottom:2pt}
+.qa .a{color:#2b2d31}
+.cols{display:flex;gap:12pt} .cols > div{flex:1}
+.pagebreak{break-before:page}
+footer{position:fixed;bottom:-0.5in;left:0;right:0;font-size:8pt;color:var(--faint)}
+</style>
+</head>
+<body>
+
+<h1>Grant → Pipeline: how it's built</h1>
+<p class="lede">A plain-language technical guide to the demo, with the questions you're likely to be asked and the answers.</p>
+<p class="meta">Project: Grant-to-Pipeline-Demo · Guide written Dec 2026 · Code references are file names in the repository</p>
+
+<h2>1. The one-minute version</h2>
+<p>The demo turns a public government document into a ready-to-work sales pipeline, live on screen. It starts from the U.S. Department of Justice's 2025 list of school-safety grants: 211 awards worth $74.8M across 37 states. It figures out which school district each award went to, researches the best accounts on the web with Claude, finds the right people to contact, scores and routes each account, writes a first email, and produces files you can import into HubSpot.</p>
+<div class="box ok"><b>Why it matters for sales:</b> a grant award means a district has fresh money earmarked for safety and must spend it. That's a timing signal most competitors don't act on systematically. This turns a PDF nobody reads into ranked, contactable accounts with a reason to call this week.</div>
+
+<h2>2. The big picture</h2>
+<div class="flow">
+  <div class="step"><b>1 · Load awards</b>DOJ grant PDF → 211 rows</div><span class="arrow">→</span>
+  <div class="step"><b>2 · District data</b>17,597 districts, phones</div><span class="arrow">→</span>
+  <div class="step ai"><b>3 · Match</b>name rules + Claude for unclear</div><span class="arrow">→</span>
+  <div class="step ai"><b>4 · Research</b>Claude searches the web</div><span class="arrow">→</span>
+  <div class="step"><b>5 · Find contacts</b>website, Apollo, guesses</div><span class="arrow">→</span>
+  <div class="step"><b>6 · Score &amp; route</b>fixed rules, owner</div><span class="arrow">→</span>
+  <div class="step ai"><b>7 · Draft email</b>Claude writes it</div><span class="arrow">→</span>
+  <div class="step"><b>8 · Export</b>HubSpot CSVs / push</div>
+</div>
+<p class="caption">Orange steps use Claude (an AI model from Anthropic). Everything else is ordinary code with fixed rules. Every step reports what it's doing to the live screen as it happens, and the whole run is saved so it can be replayed or reviewed later.</p>
+
+<h2>3. The building blocks (tech stack)</h2>
+<table>
+<tr><th style="width:24%">Piece</th><th style="width:38%">What it is, simply</th><th>What it does here</th></tr>
+<tr><td>Python</td><td>The programming language everything runs in</td><td>All the pipeline logic</td></tr>
+<tr><td>FastAPI</td><td>A small web-server library</td><td>Serves the page and the <code>/api/...</code> addresses the page talks to (<code>demo_server.py</code>)</td></tr>
+<tr><td>Server-sent events (SSE)</td><td>A way for a server to keep sending updates to an open web page</td><td>Streams every step of a run to the browser live (<code>/api/events</code>)</td></tr>
+<tr><td>Plain HTML, CSS and JavaScript</td><td>The web page itself, no framework</td><td>The live screen (<code>static/demo.html</code>) and the shareable report (<code>static/report_template.html</code>)</td></tr>
+<tr><td>Claude API</td><td>Anthropic's AI models, called from code</td><td>Haiku 5.5 settles unclear matches; Sonnet 5.5 researches on the web and drafts emails</td></tr>
+<tr><td>Claude web search and web fetch</td><td>Tools Claude can use itself, run on Anthropic's side</td><td>Claude searches and reads district pages during research</td></tr>
+<tr><td>Structured outputs</td><td>Forcing the AI to answer in an exact form, not free text</td><td>Research must fill a fixed "account profile" form; matching must return a choice plus a reason</td></tr>
+<tr><td>Apollo API</td><td>A B2B contact database, reached over the web</td><td>Finds work emails for buyers the district site doesn't list (<code>contacts.py</code>)</td></tr>
+<tr><td>Urban Institute Education Data API</td><td>Free public data on every U.S. school district (NCES)</td><td>Enrollment, school count, main phone, address (<code>nces.py</code>)</td></tr>
+<tr><td>pdfplumber</td><td>A library that reads PDFs</td><td>Rebuilds the award table from the DOJ PDF (<code>parse_awards.py</code>)</td></tr>
+<tr><td>rapidfuzz</td><td>Fast "how similar are these two names" scoring</td><td>First pass of matching recipients to districts (<code>match.py</code>)</td></tr>
+<tr><td>JSON Lines files</td><td>A text file with one record per line</td><td>Each run is saved as a timeline of events (<code>data/runs/</code>)</td></tr>
+<tr><td>HubSpot CSV import / API</td><td>How data gets into the CRM</td><td>Companies and contacts files mapped to HubSpot's columns; optional direct push (<code>push.py</code>)</td></tr>
+</table>
+
+<h2 class="pagebreak">4. Each step in detail</h2>
+
+<h3>Step 1 · Load awards <span class="caption">(parse_awards.py)</span></h3>
+<p>Downloads the DOJ award PDF once and turns it into a clean table: state, recipient, amount. The PDF's own text extraction splits words and misplaces state names, so the code rebuilds each row from the position of every character on the page. It then checks itself: if the result isn't exactly 211 awards totalling $74,785,459, the figures printed on the PDF's summary page, it stops.</p>
+
+<h3>Step 2 · District data <span class="caption">(nces.py)</span></h3>
+<p>Downloads the federal directory of every school district in the 37 states involved: name, enrollment, number of schools, main phone, address. It's saved locally after the first download, which takes about a minute, so later runs start instantly.</p>
+
+<h3>Step 3 · Match districts <span class="tag">Claude</span> <span class="caption">(match.py)</span></h3>
+<p>Grant recipients are written differently from official district names ("Bisbee Unified School District #2" vs "Bisbee Unified District (4169)"). The code strips filler words and numbers, compares the remaining "core" names, and:</p>
+<ul>
+<li><b>Clear match:</b> accepted automatically (176 of 211 in the recorded run).</li>
+<li><b>Unclear:</b> two near-identical candidates, a middling score, or a city or county sharing a district's name. These go to <b>Claude Haiku</b>, which must pick one or say "none", with a one-line reason (11 matched by Claude in the recorded run).</li>
+<li><b>No likely district:</b> left for a person to check, e.g. police departments, tribal schools and cities.</li>
+</ul>
+
+<h3>Choosing which accounts to research <span class="caption">(demo_engine.py, _select)</span></h3>
+<p>Matched districts are ranked by award size, then enrollment, and the top N (the "Accounts" setting, default 5) are researched. With <b>New accounts</b> switched on, districts already in Past results are skipped, so every run reaches new ones.</p>
+
+<h3>Step 4 · Research <span class="tag">Claude</span> <span class="caption">(demo_engine.py, _research_one)</span></h3>
+<p><b>Claude Sonnet</b> researches each account, 3 at a time. It may run up to 8 web searches and read up to 4 pages per account, and is told where to spend them: first the district's staff directory, then who owns safety purchases, current security vendors, open bids, the grant plan and news. It must fill a fixed form (grant plan, buyers, vendors, bids, news, general contact, sources, confidence) and is instructed never to invent a person, email or link. Every search and result appears on screen as it happens.</p>
+
+<h3>Step 5 · Find contacts <span class="caption">(contacts.py)</span></h3>
+<p>Each buyer gets an email from the most trustworthy source available, and each email is labelled with where it came from:</p>
+<ol>
+<li><b>District main phone and address</b> from the federal data, for every matched district.</li>
+<li><b>Published on the district's own website</b>, found during research. Labelled "District website".</li>
+<li><b>Apollo</b>, for named buyers with no published email. The last name must match, or the result is thrown away. Capped at 15 credits per run. Labelled "Apollo" with Apollo's verified/unverified status.</li>
+<li><b>Guessed</b> from the district's email format, learned from at least two published staff emails. It is kept out of HubSpot's Email column and goes in a separate "Guessed Email" column.</li>
+<li><b>General inbox fallback:</b> if a buyer still has no email, the district's main-office email is added as its own "Main office" contact.</li>
+</ol>
+
+<h3>Step 6 · Score &amp; route <span class="caption">(demo_engine.py, score_account, pick_wedge, route)</span></h3>
+<p>Fixed rules, no AI, so scores are explainable and identical for identical inputs.</p>
+<table>
+<tr><th style="width:18%">Part</th><th style="width:12%">Max</th><th>Points for</th></tr>
+<tr><td>Timing</td><td>40</td><td>Open or planned purchase (18), a published plan for the grant (12), recent safety news (10)</td></tr>
+<tr><td>Fit</td><td>35</td><td>Award size (up to 20), enrollment (up to 15)</td></tr>
+<tr><td>Intent</td><td>25</td><td>A named buyer (8), a direct email (5), known current vendors (7), research confidence (up to 5)</td></tr>
+</table>
+<p>70+ is Tier A, 50+ Tier B, otherwise C. The "lead with" product is the category the district doesn't already cover, unless its grant plan names one. Districts over 5,000 students go to an enterprise AE; others to the state's partner, or a territory rep.</p>
+
+<h3>Step 7 · Draft email <span class="tag">Claude</span> <span class="caption">(demo_engine.py, _draft_one)</span></h3>
+<p>Claude Sonnet writes a 90–130 word first email built around one true fact from that account's research, addressed to the named buyer (never to the general inbox). It streams onto the screen word by word.</p>
+
+<h3>Step 8 · Export <span class="caption">(demo_engine.py, company_row, contact_rows; push.py)</span></h3>
+<p>Everything is mapped to HubSpot's import columns: a companies file and a contacts file, joined on the company's web domain. Custom fields include Grant Amount, Signal Score, Why Now, Product Wedge, Routed To, Outreach Draft and the email source and status. With a HubSpot token set, "Push to HubSpot" creates the companies and follow-up tasks directly.</p>
+
+<h2 class="pagebreak">5. How the live screen works</h2>
+<p>There are two programs talking to each other:</p>
+<div class="cols">
+<div class="box"><b>The engine</b> (<code>demo_engine.py</code>) runs the eight steps in the background. Every time it does something (a search, a match decision, a few words of an email) it announces it as a small message called an <b>event</b>.</div>
+<div class="box"><b>The server</b> (<code>demo_server.py</code>) passes those events to your browser as they happen, over one open connection (server-sent events). The page (<code>static/demo.html</code>) draws each one.</div>
+</div>
+<table>
+<tr><th style="width:34%">Address the page calls</th><th>What happens</th></tr>
+<tr><td><code>POST /api/run</code></td><td>Start a live run or a replay</td></tr>
+<tr><td><code>GET /api/events</code></td><td>The live stream of events; if the connection drops, it resumes where it left off</td></tr>
+<tr><td><code>POST /api/stop</code></td><td>Stop: any Claude requests in progress are cut off within about a second</td></tr>
+<tr><td><code>GET /api/status</code></td><td>Are the keys set? Is Apollo connected? How many districts are already done?</td></tr>
+<tr><td><code>GET /api/runs</code>, <code>/api/runs/{id}</code></td><td>Past results: saved runs and their contacts</td></tr>
+<tr><td><code>GET /api/export/...csv</code>, <code>/api/runs/{id}/...csv</code></td><td>HubSpot files for the current or a past run</td></tr>
+<tr><td><code>POST /api/push</code>, <code>/api/worked/reset</code></td><td>Push to HubSpot; Start fresh for New accounts</td></tr>
+</table>
+
+<h2>6. Data, keys and saved runs</h2>
+<table>
+<tr><th style="width:30%">What</th><th>Where, and how</th></tr>
+<tr><td>API keys</td><td>One file, <code>.env</code>, in the project folder on your Mac: <code>ANTHROPIC_API_KEY</code>, <code>APOLLO_API_KEY</code>, <code>APOLLO_MAX_CREDITS</code>, optional <code>HUBSPOT_TOKEN</code>. Git ignores this file, so it's never uploaded. Keys with stray characters (like "…" from a shortened copy) are detected and rejected with a clear message.</td></tr>
+<tr><td>Public source data</td><td><code>data/grantees.csv</code> (awards), <code>data/districts.csv</code> (districts). Downloaded once.</td></tr>
+<tr><td>Every finished run</td><td><code>data/runs/archive/run_DATE_TIME.jsonl</code>: one line per event in order, kept off GitHub because it contains contacts. <code>last_run.jsonl</code> is the newest (the one Replay plays); <code>sample_run.jsonl</code> is the one committed to GitHub.</td></tr>
+<tr><td>Replay</td><td>Plays a saved run back event by event at the original pace. No AI calls, no cost, identical every time. The safety net for bad conference Wi-Fi.</td></tr>
+<tr><td>Report</td><td><code>make_report.py</code> turns any saved run into one self-contained HTML page to send to someone: funnel, ranked accounts, briefs, emails, Claude's matching decisions and HubSpot files.</td></tr>
+</table>
+
+<h2>7. Built-in safeguards</h2>
+<ul>
+<li><b>No invented facts:</b> research must cite a page for every item; contacts without a name are dropped; guessed emails never go in the Email column.</li>
+<li><b>Wrong-person protection:</b> an Apollo result whose last name doesn't match the buyer is discarded.</li>
+<li><b>Spending limits:</b> searches and page reads are capped per account, Apollo is capped per run, and a live cost meter shows spend.</li>
+<li><b>Failure tolerance:</b> if Apollo fails, the run continues without it. If one account's research fails, the others continue. If an optional AI feature isn't available on your key, the run falls back instead of failing.</li>
+<li><b>Stop and recovery:</b> Stop ends a run in about a second. With New accounts on, contacts already found are saved even if the run is stopped or fails. If the server restarts mid-run, the screen says so instead of hanging.</li>
+<li><b>Refusal fallback:</b> if a Claude model declines a request, a fallback model can continue it.</li>
+</ul>
+
+<h2>8. Cost and speed (recorded run, 5 accounts)</h2>
+<table>
+<tr><th style="width:40%">Measure</th><th>Value</th></tr>
+<tr><td>Time</td><td>69 seconds end to end</td></tr>
+<tr><td>Claude cost</td><td>$0.79, 30 web searches</td></tr>
+<tr><td>Matching</td><td>187 of 211 awards matched to a district</td></tr>
+<tr><td>Apollo</td><td>At most 15 credits per run (1 per person found, 0 if not found)</td></tr>
+</table>
+<p class="caption">That run predates the contact step and the research changes, so newer runs search more per account and cost somewhat more; check the live cost meter.</p>
+
+<h2 class="pagebreak">9. Questions you may be asked</h2>
+
+<h3>About the idea</h3>
+<div class="qa"><div class="q">Why start from grant awards instead of a normal lead list?</div><div class="a">A grant is money already approved for safety that has to be spent, often within a set period. That's a stronger and more timely buying signal than firmographics. The list is public, so the approach works for any rep, and the same pattern applies to other public money: other grants, bond measures, state programs.</div></div>
+<div class="qa"><div class="q">Could this work for something other than school safety?</div><div class="a">Yes. Swap the source document, the research instructions and the scoring rules. The matching, contact-finding, routing, HubSpot export, live screen and saved runs are general. Any public list of organisations that just received money or made a decision fits: federal grants, construction permits, funding rounds, new licences.</div></div>
+<div class="qa"><div class="q">Why not just buy a list from a data vendor?</div><div class="a">Vendors give you who exists. This tells you who has money right now, why, who decides, and what to say, with sources. Apollo is used for the one thing vendors do well, filling in missing emails, and only for the gaps.</div></div>
+
+<h3>About the AI</h3>
+<div class="qa"><div class="q">How do you stop the AI from making things up?</div><div class="a">Four ways. It must fill a fixed form, not write free text. It's told to leave fields empty rather than guess. Every fact must come with the page it came from. And code checks the output: entries without names are dropped, and a profile with no sources gets zero confidence. Guessed emails are labelled and kept out of the Email field. Reps should still spot-check before sending, and the sources are right there.</div></div>
+<div class="qa"><div class="q">Why are some steps AI and others not?</div><div class="a">AI is used only where judgement on messy text is needed: deciding ambiguous matches, reading the web, writing an email. Scoring, routing, matching clear names and exporting use fixed rules, so they're fast, free, testable and explainable ("+18 because there's an open bid").</div></div>
+<div class="qa"><div class="q">Why two different Claude models?</div><div class="a">Haiku is fast and very cheap, and is enough for "which of these three names is the same district". Sonnet is stronger at multi-step web research and writing. Using the cheaper model where it's sufficient keeps the cost per run low.</div></div>
+<div class="qa"><div class="q">Is this an "AI agent"?</div><div class="a">Mostly it's a workflow: fixed steps in a fixed order, with AI inside some of them. The research step is agent-like: Claude decides for itself which searches to run and which pages to read until it has enough. That mix is deliberate. Full agents are harder to predict and cost more; a workflow keeps it reliable.</div></div>
+<div class="qa"><div class="q">Will two runs give the same answer?</div><div class="a">The same districts are picked each time (that choice is fixed), but research is done fresh, so contacts, scores and emails can differ as the web and the model's choices vary. Replay gives an identical result every time. New accounts mode researches different districts on each run.</div></div>
+
+<h3>About data, privacy and compliance</h3>
+<div class="qa"><div class="q">Is it legal to collect these contacts?</div><div class="a">The sources are public: a government award list, federal education data, district websites (public bodies that publish staff contact details), and Apollo, a licensed data provider. Nothing is scraped from LinkedIn. Cold email still has to follow CAN-SPAM rules: a real opt-out and a physical address. Automated calls or texts to mobile numbers need consent under the TCPA. This isn't legal advice; check with your team.</div></div>
+<div class="qa"><div class="q">Where are the API keys, and could they leak?</div><div class="a">In a local <code>.env</code> file that git ignores. They're never sent to the browser and never written into saved runs. In a production setup they'd move to a secrets manager.</div></div>
+<div class="qa"><div class="q">Where is the data stored?</div><div class="a">On the machine running the demo: the source data in <code>data/</code> and each run as a text file in <code>data/runs/archive/</code>. There's no database or cloud storage. That's fine for a demo; a production version would use a database and the CRM as the system of record.</div></div>
+
+<h3>About the engineering</h3>
+<div class="qa"><div class="q">How does the screen update live?</div><div class="a">The engine announces every step as an event; the server keeps one connection open to the browser and pushes each event as it happens (server-sent events). If the connection drops, the page reconnects and asks only for the events it missed.</div></div>
+<div class="qa"><div class="q">What happens if something fails during a demo?</div><div class="a">Each part fails on its own without taking the run down: one account's research, an Apollo call or an optional AI feature can fail and the rest carries on. Stop ends a run cleanly. If the server restarts, the screen says so. And Replay can always show the last complete run with no network at all.</div></div>
+<div class="qa"><div class="q">How do you know the PDF was read correctly?</div><div class="a">The parser checks itself against the totals printed in the PDF: exactly 211 awards and $74,785,459. If either doesn't match, it stops instead of producing a wrong list.</div></div>
+<div class="qa"><div class="q">How accurate is the district matching?</div><div class="a">In the recorded run, 176 matched automatically on clearly identical core names, 11 more were settled by Claude with a written reason, and 24 were left for a person (mostly cities, police departments and tribal schools that aren't school districts). Ambiguous cases are never guessed silently.</div></div>
+<div class="qa"><div class="q">What would a production version need?</div><div class="a">The demo is a single-machine app. Production would add: a database instead of files; a scheduler so it runs automatically; user logins; a queue so many accounts can be researched in parallel; monitoring and alerts; an evaluation set to measure research accuracy over time; and direct two-way HubSpot sync instead of CSVs.</div></div>
+
+<h3>About scale and next steps</h3>
+<div class="qa"><div class="q">What does it cost per account, and how does it scale?</div><div class="a">Roughly $0.15–0.30 of Claude per researched account plus up to a few Apollo credits; the recorded 5-account run cost $0.79. Matching all 211 awards is nearly free. Researching all ~190 matched districts would take minutes in parallel and cost tens of dollars, which is small next to the value of one deal. Caps and the live meter keep spend visible.</div></div>
+<div class="qa"><div class="q">Could it react to signals like job postings or LinkedIn posts?</div><div class="a">Yes, as an event-driven version. It would watch sources on a schedule (job postings through Apollo or district job boards, board agendas, bid sites, licensed social-signal tools; not LinkedIn scraping, which its terms forbid), let Claude classify which items are real buying signals, match each to a district, then reuse the same contact, scoring, email and HubSpot steps. A person approves before anything is sent.</div></div>
+<div class="qa"><div class="q">Why HubSpot CSVs instead of a direct integration?</div><div class="a">CSVs work for any HubSpot account with no setup or admin access, which suits a demo. Direct push is already built in for when a HubSpot token is available, and the same mapping could feed Salesforce or another CRM.</div></div>
+<div class="qa"><div class="q">What are the known limitations?</div><div class="a">Research is only as good as what districts publish online. Apollo's personal phone numbers aren't fetched, because they arrive later via a callback a laptop demo can't receive. Guessed emails need verification before use. Scores are rule-based and would need tuning against real win/loss data.</div></div>
+
+<div style="break-inside:avoid"><h2>10. Glossary</h2>
+<table>
+<tr><td style="width:26%">API</td><td>A way for one program to ask another for data or actions over the internet</td></tr>
+<tr><td>Endpoint</td><td>One specific API address, like <code>/api/run</code></td></tr>
+<tr><td>Entity resolution</td><td>Working out that two differently written names are the same organisation</td></tr>
+<tr><td>Structured output</td><td>Making an AI answer in a fixed form (fields), not free text</td></tr>
+<tr><td>Server-sent events</td><td>A server pushing a stream of updates to an open web page</td></tr>
+<tr><td>Workflow vs agent</td><td>Fixed steps in a fixed order, vs an AI choosing its own next action until done</td></tr>
+<tr><td>Signal</td><td>An event that suggests an account may buy soon: a grant, a hire, a bid, a news story</td></tr>
+<tr><td>Replay</td><td>Playing back a saved run exactly, with no AI calls</td></tr>
+<tr><td>NCES</td><td>National Center for Education Statistics, the federal source for school district data</td></tr>
+<tr><td>LEA ID</td><td>The federal ID number of a school district, used to recognise a district already researched</td></tr>
+</table></div>
+
+</body>
+</html>
